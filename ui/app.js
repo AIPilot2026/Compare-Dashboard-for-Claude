@@ -1082,7 +1082,7 @@ function renderSetup() {
     el("section", { class: "section setup-card" },
       el("h3", {}, "Globaler Claude-Ordner"),
       el("p", { class: "muted small" }, "Hier liegen die globalen Settings und Anweisungen – normalerweise ",
-         el("code", {}, cfg.defaults?.global_dir || "%USERPROFILE%\\.claude"), "."),
+         el("code", {}, cfg.defaults?.global_dir || "~/.claude"), "."),
       el("div", { class: "folder-row" },
         el("div", { class: "folder-input" },
           el("input", { type: "text", class: "path-input", value: d.globalDir, spellcheck: "false",
@@ -1972,6 +1972,7 @@ function exportReport() {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast("Bericht gespeichert. Er enthält Ordnerpfade und Projektnamen – vor dem Weitergeben bitte prüfen.");
 }
 
 // ==========================================================================

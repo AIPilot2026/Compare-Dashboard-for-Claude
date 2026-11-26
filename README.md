@@ -4,6 +4,8 @@ Ein lokales Dashboard, das die Claude-Code-Konfiguration **aller deiner Projekte
 
 **Ziel:** Konflikte zwischen den globalen Rechten und den Rechten einzelner Projekte schnell erkennen – und bewusst entscheiden, ob ein Unterschied gewollt ist.
 
+[![Tests](https://github.com/AIPilot2026/Compare-Dashboard-for-Claude/actions/workflows/tests.yml/badge.svg)](https://github.com/AIPilot2026/Compare-Dashboard-for-Claude/actions/workflows/tests.yml)
+
 > **Inoffizielles Community-Projekt.** Nicht von Anthropic entwickelt, geprüft oder unterstützt. „Claude“ ist eine Marke von Anthropic.
 
 ---
@@ -53,7 +55,7 @@ Die Oberfläche ist auf **Deutsch**.
 | **Python** | 3.10 oder neuer (entwickelt mit 3.13) |
 | **Zusatzpakete** | keine – nur die Python-Standardbibliothek |
 | **Browser** | ein aktueller Browser (Chrome, Edge, Firefox) |
-| **Betriebssystem** | entwickelt und getestet unter **Windows 11**. Linux und macOS sollten grundsätzlich funktionieren, sind aber nicht getestet. |
+| **Betriebssystem** | Windows, macOS und Linux. Entwickelt unter Windows 11; die automatischen Tests laufen bei jedem Upload auf allen drei Systemen mit Python 3.10 und 3.13. Netzwerkfreigaben (`\\server\…`) und Netzlaufwerke werden nur unter Windows als solche erkannt. |
 | **Optional** | `tkinter` (bei Python für Windows dabei) für den Ordner-Auswahldialog; ohne `tkinter` lassen sich Pfade von Hand eintragen |
 
 Prüfen, ob Python installiert ist:
@@ -62,11 +64,13 @@ Prüfen, ob Python installiert ist:
 python --version
 ```
 
+Unter macOS und Linux heißt der Befehl oft `python3` – dann in allen Beispielen `python3` statt `python` verwenden.
+
 ---
 
 ## Start
 
-Im Projektordner ein Terminal öffnen (Explorer: Rechtsklick auf eine freie Stelle → **„Im Terminal öffnen“**) und eingeben:
+Im Projektordner ein Terminal öffnen – unter Windows im Explorer: Rechtsklick auf eine freie Stelle → **„Im Terminal öffnen“**; unter macOS/Linux ein Terminal öffnen und mit `cd` in den Ordner wechseln – und eingeben:
 
 ```bash
 python dashboard.py
@@ -104,8 +108,8 @@ Beim Start zeigt das Terminal eine Adresse wie `http://localhost:8765/#t=…`. D
 
 Beim ersten Start fragt das Dashboard nach zwei Orten:
 
-1. **Projekt-Ordner** – ein oder mehrere Ordner, in denen deine Projekte liegen. Jeder direkte Unterordner zählt als Projekt. Vorschlag: `%USERPROFILE%\Projekte`.
-2. **Globaler Claude-Ordner** – normalerweise `%USERPROFILE%\.claude`.
+1. **Projekt-Ordner** – ein oder mehrere Ordner, in denen deine Projekte liegen. Jeder direkte Unterordner zählt als Projekt. Vorgeschlagen werden übliche Ordner, die es auf deinem Rechner gibt, z. B. `~/Projekte`, `~/Projects`, `~/code` oder `~/source/repos`.
+2. **Globaler Claude-Ordner** – normalerweise `~/.claude` (unter Windows `%USERPROFILE%\.claude`).
 
 Ordner lassen sich über **„Durchsuchen …“** (Windows-Ordnerdialog) wählen oder als Pfad einfügen. Jeder Ordner wird sofort geprüft, z. B. „✓ 3 Projekte: …“.
 
@@ -150,7 +154,7 @@ Ein Klick auf einen Spaltenkopf sortiert (Standard: dringendste zuerst), ein Kli
 
 - **Neu scannen** – alle Ordner erneut einlesen
 - **Auto-Scan** – alle 60 Sekunden automatisch neu scannen (pausiert, solange das Fenster verdeckt oder ein Dialog offen ist)
-- **Bericht exportieren** – lädt eine Markdown-Datei mit Status, Befunden, Rechte-Tabellen und Änderungen herunter
+- **Bericht exportieren** – lädt eine Markdown-Datei mit Status, Befunden, Rechte-Tabellen und Änderungen herunter. Der Bericht enthält Ordnerpfade (und damit meist deinen Benutzernamen) sowie Projektnamen – vor dem Weitergeben prüfen.
 
 ### Detailansicht eines Projekts (oder von Global)
 
@@ -228,7 +232,10 @@ Schutzmaßnahmen:
 - **Nur lokal.** Der Server lauscht ausschließlich auf `127.0.0.1` und ist aus dem Netzwerk nicht erreichbar. Es gibt keine Option, ihn freizugeben.
 - **Kein Internet.** Das Dashboard baut keine Verbindungen ins Internet auf.
 - **Sitzungsschlüssel.** Ohne den Schlüssel aus dem Terminal liefert das Dashboard keine Daten – auch nicht an andere Programme, andere Windows-Benutzer oder KI-Agenten auf demselben Rechner. Fremde Webseiten können das Dashboard nicht ansprechen.
-- **Geheimes bleibt verborgen.** Werte aus `env`, `headers`, Schlüssel wie `*token*`, `*key*`, `*secret*` und Argumente wie `--api-key=…` werden als `***` angezeigt.
+- **Geheimes bleibt verborgen** – in der Anzeige, im Vergleich und im Bericht:
+  - Werte aus `env` und `headers` sowie Felder wie `*token*`, `*key*`, `*secret*`, `*password*`
+  - Geheimnisse **innerhalb von Texten**, z. B. in Hook-Befehlen oder MCP-Adressen: `Bearer …`, `?api_key=…`, `--token …`, `https://nutzer:passwort@…` sowie bekannte Schlüsselformate (z. B. `sk-…`, `ghp_…`, `AKIA…`)
+  - Die Erkennung arbeitet mit Mustern und kann ungewöhnliche Formate übersehen. **Inhalte von `.md`-Dateien und Rechte-Regeln werden nicht maskiert** – dort sollten keine Geheimnisse stehen.
 - **Verknüpfungen** (Symlinks, Junctions) werden nie gelesen, betreten, geöffnet oder verändert – sie könnten auf private Dateien außerhalb des Projekts zeigen.
 - **Öffnen** ist auf Ordner sowie `.md`- und `.json`-Dateien aus dem Scan beschränkt.
 - **Eigene Daten außerhalb des Projektordners**, damit Git und KI-Agenten, die am Dashboard arbeiten, sie nicht sehen.
@@ -244,26 +251,28 @@ Schutzmaßnahmen:
 
 | Ebene | Datei |
 |---|---|
-| Managed (falls vorhanden) | `C:\Program Files\ClaudeCode\managed-settings.json` |
-| Global | `%USERPROFILE%\.claude\settings.json` |
+| Managed (falls vorhanden) | Windows: `C:\Program Files\ClaudeCode\managed-settings.json` · macOS: `/Library/Application Support/ClaudeCode/managed-settings.json` · Linux: `/etc/claude-code/managed-settings.json` |
+| Global | `~/.claude/settings.json` |
 | Projekt | `<Projekt>\.claude\settings.json` |
 | Lokal | `<Projekt>\.claude\settings.local.json` |
 
-**Markdown:** `CLAUDE.md`, `CLAUDE.local.md`, Regeln, Agents, Commands und Skills (global und je Projekt), Claudes Gedächtnis (`%USERPROFILE%\.claude\projects\*\memory\`) sowie alle übrigen `.md`-Dateien in den Projekten (bis 6 Ebenen tief, höchstens 2 MB je Datei).
+**Markdown:** `CLAUDE.md`, `CLAUDE.local.md`, Regeln, Agents, Commands und Skills (global und je Projekt), Claudes Gedächtnis (`~/.claude/projects/*/memory/`) sowie alle übrigen `.md`-Dateien in den Projekten (bis 6 Ebenen tief, höchstens 2 MB je Datei).
 
-**MCP-Server:** `<Projekt>\.mcp.json` und aus `%USERPROFILE%\.claude.json` **nur** die MCP-Einträge.
+**MCP-Server:** `<Projekt>/.mcp.json` und aus `~/.claude.json` **nur** die MCP-Einträge.
 
-**Übersprungen** werden u. a. `node_modules`, `.venv`, `dist`, `build`, `.git` sowie `%USERPROFILE%\.claude\plugins` und `cache`.
+**Übersprungen** werden u. a. `node_modules`, `.venv`, `dist`, `build`, `.git` sowie `~/.claude/plugins` und `cache`.
 
 ---
 
 ## Eigene Daten und Entfernen
 
-Das Dashboard speichert seine eigenen Daten (Ablageorte, Bestätigungen, Änderungsprotokoll, Sicherungskopien) hier:
+Das Dashboard speichert seine eigenen Daten (Ablageorte, Bestätigungen, Änderungsprotokoll, Sicherungskopien) außerhalb des Projektordners:
 
-```
-%LOCALAPPDATA%\Dashboard für Claude\
-```
+| System | Ordner |
+|---|---|
+| Windows | `%LOCALAPPDATA%\Dashboard für Claude\` |
+| macOS | `~/Library/Application Support/Dashboard für Claude/` |
+| Linux | `~/.local/share/dashboard-fuer-claude/` (bzw. `$XDG_DATA_HOME`) |
 
 Der Ort lässt sich mit der Umgebungsvariable `DASHBOARD_DATA_DIR` ändern. Im Server-Betrieb (`python dashboard.py`) wird **keine** Sammeldatei mit allen gescannten Inhalten geschrieben; das Scan-Ergebnis bleibt nur im Arbeitsspeicher. Nur der Befehl `python dashboard.py scan` legt eine `scan.json` an.
 
@@ -272,7 +281,7 @@ Zusätzlich merkt sich der **Browser** für `localhost` Ansichtseinstellungen (g
 **Vollständig entfernen:**
 
 1. den Projektordner löschen,
-2. den Ordner `%LOCALAPPDATA%\Dashboard für Claude` löschen,
+2. den Datenordner (siehe Tabelle oben) löschen,
 3. optional im Browser die Website-Daten für `localhost` löschen.
 
 Weitere Spuren hinterlässt das Dashboard nicht.

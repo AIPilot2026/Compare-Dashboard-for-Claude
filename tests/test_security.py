@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import sys
 import tempfile
 import time
 import unittest
@@ -107,11 +108,13 @@ class TrustTests(unittest.TestCase):
         self.ok.stop()
         self.tmp.cleanup()
 
+    @unittest.skipUnless(sys.platform == "win32", "\\server-Pfade gibt es nur unter Windows")
     def test_untrusted_server_is_never_touched(self):
         res = uc.check_folder(r"\\fileserver\Projekte")
         self.assertTrue(res["needs_trust"])
         self.inspect.assert_not_called()          # kein Zugriff auf den Server!
 
+    @unittest.skipUnless(sys.platform == "win32", "\\server-Pfade gibt es nur unter Windows")
     def test_validate_requires_trust(self):
         data = {"project_roots": [r"\\fileserver\Projekte"], "global_dir": str(self.glob)}
         with self.assertRaises(uc.ConfigError) as ctx:

@@ -1,6 +1,7 @@
 """Zentrale Einstellungen: welche Ordner gescannt werden und welche nicht."""
 
 import os
+import sys
 from pathlib import Path
 
 HOME = Path.home()
@@ -8,14 +9,26 @@ HOME = Path.home()
 # Globale Claude-Konfiguration des Users (Settings + globale .md-Dateien)
 GLOBAL_DIR = HOME / ".claude"
 
-# Ordner, in denen nach Projekten gesucht wird
-PROJECT_ROOTS = [HOME / "Projekte"]
+# Vorschläge für die Ersteinrichtung: übliche Ordner für Projekte. Angeboten
+# werden nur die, die es auf dem Rechner tatsächlich gibt.
+PROJECT_ROOTS = [HOME / name for name in (
+    "Projekte", "Projects", "projects", "Code", "code", "dev", "Developer", "src",
+    "repos", os.path.join("source", "repos"), os.path.join("Documents", "GitHub"),
+)]
+
+
+def _managed_settings() -> list[Path]:
+    """Orte, an denen ein Administrator Managed Settings ablegt – je Betriebssystem."""
+    if sys.platform == "win32":
+        return [Path(r"C:\Program Files\ClaudeCode\managed-settings.json"),
+                Path(r"C:\ProgramData\ClaudeCode\managed-settings.json")]
+    if sys.platform == "darwin":
+        return [Path("/Library/Application Support/ClaudeCode/managed-settings.json")]
+    return [Path("/etc/claude-code/managed-settings.json")]
+
 
 # Mögliche Orte für Managed Settings (vom Administrator vorgegeben)
-MANAGED_SETTINGS = [
-    Path(r"C:\Program Files\ClaudeCode\managed-settings.json"),
-    Path(r"C:\ProgramData\ClaudeCode\managed-settings.json"),
-]
+MANAGED_SETTINGS = _managed_settings()
 
 # Ordner, die beim Suchen übersprungen werden (Kleinschreibung)
 SKIP_DIRS = {
@@ -48,9 +61,12 @@ def _default_data_dir() -> Path:
     override = os.environ.get("DASHBOARD_DATA_DIR")
     if override:
         return Path(override)
-    if os.environ.get("LOCALAPPDATA"):
+    if os.environ.get("LOCALAPPDATA"):                          # Windows
         return Path(os.environ["LOCALAPPDATA"]) / "Dashboard für Claude"
-    return HOME / ".local" / "share" / "dashboard-fuer-claude"
+    if sys.platform == "darwin":                                # macOS
+        return HOME / "Library" / "Application Support" / "Dashboard für Claude"
+    base = os.environ.get("XDG_DATA_HOME") or str(HOME / ".local" / "share")   # Linux
+    return Path(base) / "dashboard-fuer-claude"
 
 
 DATA_DIR = _default_data_dir()

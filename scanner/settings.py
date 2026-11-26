@@ -14,6 +14,31 @@ RULE_RE = re.compile(r"^(?P<tool>[A-Za-z_][\w\-]*)(?:\((?P<spec>.*)\))?$", re.S)
 # Schlüssel, deren Werte nicht im Klartext in scan.json landen sollen
 SECRET_KEY_RE = re.compile(r"(key|token|secret|password|passwd|credential)", re.I)
 
+# Geheimnisse INNERHALB von Texten (Hook-Befehle, URLs, Argumente) – unabhängig
+# davon, wie das Feld heißt. Reihenfolge: bekannte Formate zuerst.
+SECRET_TEXT_PATTERNS = [
+    # bekannte Schlüsselformate (Anthropic, OpenAI, GitHub, Slack, AWS, Google)
+    (re.compile(r"\b(?:sk-ant-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}"
+                r"|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}"
+                r"|AIza[0-9A-Za-z_-]{30,})"), "***"),
+    # Authorization: Bearer … / Basic … / Token …
+    (re.compile(r"(?i)\b(bearer|basic|token)(\s+)[A-Za-z0-9._~+/=-]{8,}"), r"\1\2***"),
+    # Zugangsdaten in URLs: https://nutzer:passwort@host
+    (re.compile(r"(?i)\b(https?://)[^/\s:@]+:[^/\s@]+@"), r"\1***@"),
+    # key=wert in URLs und Argumenten: ?api_key=…, &token=…, --password=…
+    (re.compile(r"(?i)((?:^|[?&;\s-])(?:api[_-]?key|apikey|access[_-]?token|auth[_-]?token|token|secret"
+                r"|client[_-]?secret|password|passwd|pwd|key)=)[^&\s'\"]+"), r"\1***"),
+    # --token wert / --api-key wert
+    (re.compile(r"(?i)(--(?:api[_-]?key|token|secret|password|auth)\s+)(?!\*\*\*)[^\s'\"]+"), r"\1***"),
+]
+
+
+def mask_text(text: str) -> str:
+    """Ersetzt erkennbare Geheimnisse innerhalb eines Textes durch ***."""
+    for pattern, repl in SECRET_TEXT_PATTERNS:
+        text = pattern.sub(repl, text)
+    return text
+
 
 def parse_rule(raw) -> dict:
     """Zerlegt eine Regel wie "Edit(src/**)" in Werkzeug und Muster."""
@@ -84,6 +109,8 @@ def mask_secrets(value, key: str = ""):
         return [mask_secrets(v) for v in value]
     if key and SECRET_KEY_RE.search(key) and isinstance(value, str):
         return "***"
+    if isinstance(value, str):
+        return mask_text(value)
     return value
 
 

@@ -18,6 +18,7 @@ from .fileinfo import read_text
 from .settings import mask_secrets
 
 SECRET_ARG_RE = re.compile(r"^(--?[\w-]*(key|token|secret|password)[\w-]*=)(.+)$", re.I)
+SECRET_FLAG_RE = re.compile(r"--?[\w-]*(key|token|secret|password|passwd|auth)[\w-]*", re.I)
 
 
 def norm(path) -> str:
@@ -43,8 +44,13 @@ def mask_config(cfg: dict) -> dict:
         if isinstance(masked.get(key), dict):
             masked[key] = {k: "***" for k in masked[key]}
     if isinstance(masked.get("args"), list):
-        masked["args"] = [SECRET_ARG_RE.sub(r"\1***", a) if isinstance(a, str) else a
-                          for a in masked["args"]]
+        args = [SECRET_ARG_RE.sub(r"\1***", a) if isinstance(a, str) else a for a in masked["args"]]
+        # Wert als eigenes Argument: ["--token", "geheim"] → ["--token", "***"]
+        for i in range(1, len(args)):
+            prev = args[i - 1]
+            if isinstance(prev, str) and SECRET_FLAG_RE.fullmatch(prev) and isinstance(args[i], str):
+                args[i] = "***"
+        masked["args"] = args
     return masked
 
 
@@ -52,10 +58,10 @@ def describe(name: str, cfg, layer: str, source: Path) -> dict:
     cfg = cfg if isinstance(cfg, dict) else {}
     masked = mask_config(cfg)
     if cfg.get("url"):
-        target = str(cfg["url"])
+        target = str(masked.get("url", ""))
         kind = cfg.get("type") or "http"
     else:
-        target = " ".join([str(cfg.get("command", ""))] + [str(a) for a in masked.get("args", [])]).strip()
+        target = " ".join([str(masked.get("command", ""))] + [str(a) for a in masked.get("args", [])]).strip()
         kind = cfg.get("type") or "stdio"
     # Fingerabdruck über die echte Konfiguration – ohne sie zu speichern
     fp = hashlib.sha256(json.dumps(cfg, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()

@@ -32,7 +32,15 @@ class ConfigError(Exception):
 
 def default_config() -> dict:
     """Vorschlag für die Ersteinrichtung."""
-    roots = [str(p) for p in PROJECT_ROOTS if Path(p).is_dir()]
+    roots, seen = [], set()
+    for p in PROJECT_ROOTS:
+        if not Path(p).is_dir():
+            continue
+        key = os.path.normcase(str(Path(p).resolve()))       # „projects“ = „Projects“ unter Windows/macOS
+        if key in seen or any(key.startswith(s + os.sep) or s.startswith(key + os.sep) for s in seen):
+            continue
+        seen.add(key)
+        roots.append(str(p))
     return {"project_roots": roots, "global_dir": str(GLOBAL_DIR)}
 
 

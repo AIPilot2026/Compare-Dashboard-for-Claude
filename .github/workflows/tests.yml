@@ -1,0 +1,32 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+# Nur Lesezugriff – der Ablauf braucht keine weiteren Rechte
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} · Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        python: ["3.10", "3.13"]
+    env:
+      PYTHONUTF8: "1"
+      # Eigene Daten der Tests in einen leeren Ordner, nie in echte Nutzerdaten
+      DASHBOARD_DATA_DIR: ${{ github.workspace }}/.testdaten
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Tests ausführen
+        run: python -m unittest discover -s tests -t . -v
