@@ -1,0 +1,25 @@
+# Eigene Daten des Dashboards (früherer Speicherort; heute %LOCALAPPDATA%) –
+# enthalten Scan-Ergebnisse, Sicherungen und Bestätigungen mit persönlichen Daten
+data/
+
+# Python
+__pycache__/
+*.pyc
+
+# Persönliche Claude-Einstellungen dieses Projekts
+.claude/settings.local.json
+
+# Zwischendateien beim Schreiben
+*.dashboard-tmp
+*.tmp
+
+# Geheimnisse und Umgebungen
+.env
+.env.*
+
+# Editor und Betriebssystem
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

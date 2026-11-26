@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    // Bearbeitung im src-Ordner erlauben
+    "allow": [
+      "Edit src/**",
+      "Edit tests/**"
+    ],
+    // Bei Loeschbefehlen nachfragen
+    "ask": [
+      "Bash rm *"
+    ]
+  }
+}

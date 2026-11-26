@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "github": {
+      "type": "http",
+      "url": "https://github.example-firma.de/mcp/"
+    },
+    "datenbank": {
+      "command": "npx",
+      "args": ["-y", "@example/postgres-mcp", "--api-key=geheim123"],
+      "env": { "DB_PASSWORD": "geheim" }
+    }
+  }
+}

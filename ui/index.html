@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard für Claude</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">◆</span>
+      <h1>Dashboard für Claude</h1>
+      <span id="demo-badge" class="badge badge-demo" hidden>Demo-Daten</span>
+    </div>
+    <div class="topbar-actions">
+      <span id="scan-time" class="muted small"></span>
+      <label class="small" title="Alle 60 Sekunden automatisch neu scannen">
+        <input id="autoscan" type="checkbox"> Auto-Scan
+      </label>
+      <button id="export" type="button">Bericht exportieren</button>
+      <button id="rescan" type="button" class="primary">Neu scannen</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav id="sidebar" class="sidebar" aria-label="Navigation"></nav>
+    <main id="main" class="main">
+      <p class="muted">Lade Scan …</p>
+    </main>
+  </div>
+
+  <dialog id="modal" class="modal" aria-labelledby="modal-title"></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="markdown.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

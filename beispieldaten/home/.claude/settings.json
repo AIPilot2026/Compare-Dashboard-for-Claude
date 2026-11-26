@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": ["Edit(src/**)", "Edit(tests/**)"],
+    "ask": ["Bash(rm *)", "Bash(git *)"],
+    "deny": ["Edit(.env*)", "Edit(*.key)", "Edit(secrets/**)"],
+    "defaultMode": "default"
+  }
+}

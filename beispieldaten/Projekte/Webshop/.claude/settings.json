@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git *)",
+      "Edit(.env*)",
+      "Edit(secrets/config.json)",
+      "Edit(config/app.key)",
+      "Edit(docs/**)"
+    ],
+    "defaultMode": "acceptEdits"
+  }
+}
