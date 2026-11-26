@@ -37,7 +37,7 @@ class ValidateTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_valid_and_deduplicated(self):
-        cfg = validate({"project_roots": [str(self.t["a"]), str(self.t["a"]) + "\\", "  ", str(self.t["b"])],
+        cfg = validate({"project_roots": [str(self.t["a"]), str(self.t["a"]) + os.sep, "  ", str(self.t["b"])],
                         "global_dir": str(self.t["g"])})
         self.assertEqual(cfg["project_roots"], [str(self.t["a"]), str(self.t["b"])])
         self.assertEqual(cfg["global_dir"], str(self.t["g"]))
