@@ -8,6 +8,8 @@ POST /api/fix/preview   → Korrekturvorschlag mit Vorher/Nachher        (Phase 
 POST /api/fix/apply     → Korrektur nach Zustimmung schreiben          (Phase 6)
 GET  /api/changes       → Änderungsprotokoll                           (Phase 6)
 POST /api/undo          → Änderung rückgängig machen                   (Phase 6)
+POST /api/hooks/preview → Hook kopieren/verschieben: Vorschau
+POST /api/hooks/apply   → Hook kopieren/verschieben nach Zustimmung schreiben
 POST /api/open          → Datei/Ordner aus dem Scan mit dem Standardprogramm öffnen
 POST /api/config        → Ablageorte speichern und neu scannen
 POST /api/check-folder  → Ordner prüfen (Vorschau der Unterordner)
@@ -34,6 +36,7 @@ from scanner.acks import DECISIONS, AckStore
 from scanner.fileinfo import read_text
 from scanner.locations import is_link
 from scanner.fixes import FixError, FixManager, find_finding, line_diff, parse_settings_text
+from scanner.hooktransfer import preview_transfer
 from scanner.settings import mask_secrets
 from scanner.userconfig import ConfigError, check_folder, default_config
 
@@ -55,8 +58,8 @@ MAX_BODY = 1_000_000
 # Die Oberfläche prüft den Wert und warnt, wenn ein veralteter Server läuft.
 #   1 = Phasen 3–7   2 = Entscheidung „Abgelehnt“   3 = Dateien öffnen
 #   4 = Settings-Dateien im Datei-Vergleich   5 = Ablageorte wählbar
-#   6 = Sitzungsschlüssel, Netzwerk-Ordner
-API_VERSION = 6
+#   6 = Sitzungsschlüssel, Netzwerk-Ordner   7 = Hooks: Übersicht, Kopieren/Verschieben
+API_VERSION = 7
 
 # Wird in einem eigenen Python-Prozess ausgeführt: Tk darf nicht im
 # Server-Thread laufen, und so kann ein hängender Dialog den Server nicht blockieren.
@@ -308,6 +311,18 @@ class DashboardApp:
                                  confirm_shared=body.get("confirm_shared") is True)
         return {"change": entry, "scan": self.scan_payload(self.state.rescan())}
 
+    # --- Hooks kopieren/verschieben ------------------------------------------------
+    def hooks_preview(self, body: dict) -> dict:
+        proposal = preview_transfer(self.state.get(), body)
+        for f in proposal["files"]:
+            f.pop("after", None)   # Inhalt nur als (maskierter) Diff ausliefern
+        return proposal
+
+    def hooks_apply(self, body: dict) -> dict:
+        entry = self.fixes.apply_hook_transfer(self.state.get(), body, body.get("confirmed") or {},
+                                               confirm_shared=body.get("confirm_shared") is True)
+        return {"change": entry, "scan": self.scan_payload(self.state.rescan())}
+
     def undo(self, body: dict) -> dict:
         entry = self.fixes.undo(str(body.get("id", "")))
         return {"change": entry, "scan": self.scan_payload(self.state.rescan())}
@@ -321,6 +336,8 @@ def make_handler(app: DashboardApp):
         "/api/fix/preview": app.fix_preview,
         "/api/fix/apply": app.fix_apply,
         "/api/undo": app.undo,
+        "/api/hooks/preview": app.hooks_preview,
+        "/api/hooks/apply": app.hooks_apply,
         "/api/open": app.open_path,
         "/api/config": app.set_config,
         "/api/check-folder": app.check_folder,

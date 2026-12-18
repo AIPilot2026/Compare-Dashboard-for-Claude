@@ -19,6 +19,7 @@ Ein lokales Dashboard, das die Claude-Code-Konfiguration **aller deiner Projekte
 - [Bedienung](#bedienung)
 - [Was erkannt wird](#was-erkannt-wird)
 - [Korrekturen](#korrekturen)
+  - [Hooks kopieren und verschieben](#hooks-kopieren-und-verschieben)
 - [Datenschutz und Sicherheit](#datenschutz-und-sicherheit)
 - [Welche Dateien gelesen werden](#welche-dateien-gelesen-werden)
 - [Eigene Daten und Entfernen](#eigene-daten-und-entfernen)
@@ -37,6 +38,7 @@ Ein lokales Dashboard, das die Claude-Code-Konfiguration **aller deiner Projekte
 - **Bestätigen oder ablehnen:** Jeder Befund hat einen Haken „Einverstanden“ und einen Knopf „Ablehnen“. Entschiedene Befunde werden eingeklappt, bleiben aber sichtbar. Ändert sich der Unterschied später, ist der Befund automatisch wieder offen.
 - **Sammel-Bestätigung:** derselbe Befund in vielen Projekten lässt sich auf einmal bestätigen oder ablehnen
 - **Rechte-Übersicht:** alle Rechte und Einstellungen aus Global und allen Projekten nebeneinander – „wie eingetragen“ (je Datei) oder „wirksam“ (je Projekt), mit Filter „Nur Unterschiede“, farbiger Hervorhebung jeder Abweichung zu Global und Zusammenfassen identischer Projekte zu einer Spalte
+- **Hooks-Übersicht:** alle Hooks aus Global und allen Projekten mit **Kurzbeschreibung in Klartext** (wann · wobei · was passiert), Risiko-Kennzeichen, Filtern, Suche und Seiten – plus **Kopieren oder Verschieben** in andere Projekte mit Vorschau, Bestätigung und „Rückgängig“
 - **Hooks, Plugins & Skills:** was in welchem Projekt wirksam ist – Hooks, Plugins, Skills, Agents, Commands, MCP-Server und Namen von Umgebungsvariablen
 - **Markdown-Vergleich:** zwei beliebige `.md`-Dateien zeilenweise gegenüberstellen, z. B. die globale `CLAUDE.md` mit der eines Projekts
 - **Korrekturen** mit Vorher/Nachher-Vorschau, Sicherungskopie und „Rückgängig“
@@ -162,9 +164,9 @@ Ein Klick auf einen Spaltenkopf sortiert (Standard: dringendste zuerst), ein Kli
 |---|---|
 | **Befunde** | alle Befunde mit Haken „Einverstanden“ und Knopf „Ablehnen“; filterbar nach Stufe (Fehler, Warnung, Hinweis) oder Status (abgelehnt, bestätigt) |
 | **Einstellungen** | je Settings-Datei eine Karte mit allen Rechten und Werten; bei Projekten steht Global zum Vergleich daneben |
-| **Rechte-Vergleich** | Tabelle Regel · Global · Projekt · Lokal · Wirksam · Befund |
+| **Rechte-Vergleich** | Tabelle Regel · Global · Projekt · Lokal · Wirksam · Befund; darunter alle Hooks, die im Projekt laufen (eigene und von Global geerbte) |
 | **Dateien** | Settings-Dateien und alle `.md`-Dateien mit Vorschau |
-| **Hooks & MCP** | Hooks und MCP-Server dieses Bereichs |
+| **Hooks & MCP** | Hooks (mit Kurzbeschreibung, Kopieren/Verschieben) und MCP-Server dieses Bereichs |
 
 ### Werkzeuge (Seitenleiste)
 
@@ -172,9 +174,10 @@ Ein Klick auf einen Spaltenkopf sortiert (Standard: dringendste zuerst), ein Kli
 |---|---|
 | **Alle Befunde** | jeder Befund einmal, mit allen betroffenen Projekten; Bestätigen oder Ablehnen für alle auf einmal (mit Rückfrage) |
 | **Rechte-Übersicht** | alle Rechte und Einstellungen aller Projekte nebeneinander; Ansicht „wie eingetragen“ oder „wirksam“; „Nur Unterschiede“; „Gleiche zusammenfassen“; Projekte einzeln ein- und ausblendbar |
+| **Hooks** | alle Hooks aller Projekte mit Kurzbeschreibung; Filter nach Projekt, Ereignis, Ebene und Risiko, Suche, Seiten (10/25/50/100 pro Seite); Knopf „Kopieren / Verschieben …“ je Hook (siehe [Hooks kopieren und verschieben](#hooks-kopieren-und-verschieben)) |
 | **Hooks, Plugins & Skills** | Hooks, Plugins, Plugin-Quellen, Skills, Agents, Commands, MCP-Server und Umgebungsvariablen (nur Namen) über alle Projekte; Globales ist als „geerbt“ erkennbar, überdeckte globale Skills/Agents/Commands als „eigene Version“ |
 | **Markdown-Vergleich** | zwei `.md`-Dateien zeilenweise vergleichen (A · B · Vergleich) |
-| **Änderungen** | alle Korrekturen des Dashboards mit Sicherungskopie und „Rückgängig“ |
+| **Änderungen** | alle Korrekturen und kopierten/verschobenen Hooks mit Sicherungskopie und „Rückgängig“ |
 | **Ablageorte** | Projekt-Ordner und globalen Claude-Ordner ändern |
 
 ### Bestätigen und Ablehnen
@@ -224,6 +227,20 @@ Schutzmaßnahmen:
 - Erweiterungen, Risiken und abweichende Einstellungen sind bewusste Entscheidungen und werden nur bestätigt, nicht automatisch korrigiert.
 
 > **Hinweis:** Beim Speichern wird die Datei neu formatiert. Kommentare (`//`) in der Settings-Datei gehen dabei verloren – das ist in der Vorschau sichtbar.
+
+### Hooks kopieren und verschieben
+
+Über **„Kopieren / Verschieben …“** (Werkzeug „Hooks“ oder Reiter eines Projekts) lässt sich ein Hook in andere Projekte oder nach Global übernehmen:
+
+1. **Kopieren** (Hook bleibt in der Quelle) oder **Verschieben** (Hook wird aus der Quelle entfernt) wählen – Standard ist Kopieren.
+2. Zieldatei wählen: **Projekt** (`.claude/settings.json`, geteilt, meist im Git) oder **Lokal** (`.claude/settings.local.json`, nur dieser Rechner). Global hat nur `settings.json`.
+3. Ziele ankreuzen. Ziele, in denen der Hook schon steht, sind gesperrt („bereits vorhanden“); fehlt die Zieldatei, wird sie angelegt.
+4. **Vorschau** mit Vorher/Nachher je Datei und einem deutlichen Hinweis, ob kopiert oder verschoben wird. Wer sich vertan hat, wechselt dort mit einem Klick („Doch nur kopieren“ / „Stattdessen verschieben“), geht zurück oder bricht ab – geschrieben ist bis dahin nichts.
+5. Erst **„Jetzt kopieren“ / „Jetzt verschieben“** schreibt. Danach bietet der Dialog sofort **„Rückgängig“** an; später geht das unter **Änderungen**.
+
+Es gelten dieselben Schutzmaßnahmen wie bei den Korrekturen (Sicherungskopie, Abbruch bei zwischenzeitlich geänderten Dateien, nur Gezeigtes wird geschrieben, nie Managed Settings). Beim Verschieben werden zuerst die Ziele und zuletzt die Quelle geschrieben, sodass ein Hook bei einem Fehler höchstens doppelt vorhanden ist, aber nie verloren geht. Geheimnisse im Befehl (z. B. Tokens) bleiben maskiert, werden aber unverändert mitkopiert.
+
+> **Kurzbeschreibung:** Sie wird anhand typischer Befehle erkannt (Ton abspielen, formatieren, Tests, Lint, Git, Webadressen, Löschen …) und ist eine Lesehilfe, keine Garantie. Maßgeblich ist der daneben angezeigte Befehl.
 
 ---
 
@@ -312,6 +329,8 @@ scanner/          Einlesen, Analyse, Korrekturen
   markdown.py       .md-Dateien sammeln
   mcp.py            MCP-Server aus .mcp.json und ~/.claude.json
   fixes.py          Korrekturen mit Vorschau, Sicherung, Rückgängig
+  hooks.py          Hooks erfassen und in Klartext beschreiben
+  hooktransfer.py   Hooks kopieren/verschieben (Vorschau, Prüfungen)
   acks.py           Bestätigungen und Ablehnungen
   userconfig.py     Ablageorte, Server-Vertrauen
   locations.py      lokal / Netzwerk / Cloud, Zeitlimits, Verknüpfungen

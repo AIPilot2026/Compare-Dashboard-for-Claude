@@ -102,6 +102,14 @@ Werkzeug **„Hooks, Plugins & Skills“**: je Abschnitt eine Tabelle über Glob
 - „Nur Unterschiede“ (mit Hervorhebung und Zähler je Abschnitt) und „Gleiche zusammenfassen“ wie in der Rechte-Übersicht
 - Nicht erfasst: Skills, Agents und Hooks, die ein installiertes Plugin selbst mitbringt
 
+### 3.1c Hooks-Übersicht, Kopieren & Verschieben
+Werkzeug **„Hooks“** (Seitenleiste) und Abschnitt „Hooks“ in den Reitern **Rechte-Vergleich** und **Hooks & MCP** jedes Projekts.
+- Je Hook: Ebene, Ereignis, **Kurzbeschreibung** (wann · wobei · was passiert, z. B. „Wenn Claude mit einer Antwort fertig ist: Ton „tada.wav“ abspielen – mit Bedingung“), Risiko (hoch: Löschen, `git push`; erhöht: Webadressen, `git commit`), Hinweise („kann die Aktion blockieren“, „läuft im Hintergrund“), Befehl (maskiert), Zeitlimit, „gleich in N weiteren Dateien“
+- Projekte zeigen ihre wirksamen Hooks: eigene + von Global geerbte (blass)
+- Viele Hooks: Filter nach Projekt, Ereignis, Ebene, „Nur mit Risiko“, Suche, Zähler je Ereignis, **Seiten** (10/25/50/100 pro Seite, Auswahl wird gespeichert)
+- **Kopieren / Verschieben** je Hook: Ziel Global oder Projekte (Datei „Projekt“ oder „Lokal“), Vorschau mit Diff je Datei, Umschalten Kopieren ↔ Verschieben in der Vorschau, „Rückgängig“ direkt im Ergebnis und unter „Änderungen“
+- Technik: `scanner\hooks.py` (Erfassen, Beschreiben, Prüfsumme je Hook als HMAC mit Schlüssel je Programmlauf – verrät keine maskierten Geheimnisse), `scanner\hooktransfer.py` (Vorschau), `FixManager.apply_hook_transfer` (Schreiben mit Sicherung; neu angelegte Dateien und Ordner entfernt „Rückgängig“ wieder). API: `/api/hooks/preview`, `/api/hooks/apply` (API-Version 7)
+
 ### 3.2 Rechte-Vergleich (Kernfunktion)
 Pro Projekt eine Tabelle: **Regel | Global | Projekt | Lokal | Effektiv | Status**
 
@@ -238,7 +246,7 @@ Dashboard für Claude\
    - „Bericht exportieren“ → Markdown-Datei mit Status, Befunden (bestätigt ja/nein), Rechte-Tabellen und Änderungen
    - „Auto-Scan“ → alle 60 Sekunden neu scannen (pausiert, wenn das Fenster verdeckt oder ein Dialog offen ist)
 
-**Tests:** 99 automatische Tests (Scanner, Analyse, Server, Bestätigungen, Korrekturen inkl. Sicherheitsprüfungen, MCP).
+**Tests:** 122 automatische Tests (davon 15 für Hooks) (Scanner, Analyse, Server, Bestätigungen, Korrekturen inkl. Sicherheitsprüfungen, MCP).
 
 ### Mögliche nächste Schritte
 - Widersprüchliche Anweisungen in `.md`-Dateien inhaltlich erkennen (z. B. mit Claude)

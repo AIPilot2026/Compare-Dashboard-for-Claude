@@ -45,7 +45,7 @@ const MD_CATEGORY = {
 };
 const AUTOSCAN_MS = 60_000;
 // Muss zu API_VERSION in server.py passen
-const REQUIRED_API_VERSION = 6;
+const REQUIRED_API_VERSION = 7;
 
 function serverOutdated() {
   return Boolean(state.scan) && (state.scan.api_version || 1) < REQUIRED_API_VERSION;
@@ -89,6 +89,9 @@ const state = {
   mdPreview: null,          // Pfad der Vorschau im Reiter „Dateien"
   mdA: "", mdB: "", diff: null, mdRaw: false,
   autoScan: false,
+  pages: {},                // Seiten der Hook-Tabellen (Schlüssel → Seite ab 0)
+  pageSize: 10,             // Einträge pro Seite in Hook-Tabellen
+  hookFilter: { query: "", event: "", entity: "", scope: "", risk: false },
 };
 let autoTimer = null;
 
@@ -96,7 +99,7 @@ function loadPrefs() {
   try {
     const saved = JSON.parse(localStorage.getItem("dashboard-prefs") || "{}");
     for (const k of ["selected", "tab", "onlyDiff", "showAcked", "showRejected", "compareGlobal", "autoScan",
-                     "rightsMode", "overviewView", "rightsGroup"]) {
+                     "rightsMode", "overviewView", "rightsGroup", "pageSize"]) {
       if (saved[k] !== undefined) state[k] = saved[k];
     }
     if (Array.isArray(saved.rightsHidden)) state.rightsHidden = new Set(saved.rightsHidden);
@@ -105,10 +108,10 @@ function loadPrefs() {
 function savePrefs() {
   try {
     const { selected, tab, onlyDiff, showAcked, showRejected, compareGlobal, autoScan, rightsMode,
-            overviewView, rightsGroup } = state;
+            overviewView, rightsGroup, pageSize } = state;
     localStorage.setItem("dashboard-prefs",
       JSON.stringify({ selected, tab, onlyDiff, showAcked, showRejected, compareGlobal, autoScan, rightsMode,
-                       overviewView, rightsGroup,
+                       overviewView, rightsGroup, pageSize,
                        rightsHidden: [...state.rightsHidden] }));
   } catch (_) { /* egal */ }
 }
@@ -307,6 +310,7 @@ function renderSidebar() {
     el("div", { class: "nav-group" }, "Werkzeuge"),
     navItem("tool:findings", "Alle Befunde", null),
     navItem("tool:rights", "Rechte-Übersicht", null),
+    navItem("tool:hooks", "Hooks", null, el("span", { class: "count" }, allHookRows().length || "")),
     navItem("tool:equip", "Hooks, Plugins & Skills", null),
     navItem("tool:markdown", "Markdown-Vergleich", null),
     navItem("tool:changes", "Änderungen", null, el("span", { class: "count" }, activeChanges || "")),
@@ -478,7 +482,7 @@ function renderOverviewTable(items) {
 // Detailansicht
 // ==========================================================================
 function renderDetail(e) {
-  const hooksCount = e.settings.filter((s) => s.settings && s.settings.hooks).length;
+  const hooksCount = e.settings.reduce((n, s) => n + (s.hooks || []).length, 0);
   const ownEntries = e.settings.filter((s) => s.exists)
     .reduce((n, s) => n + settingsEntryCount(s), 0);
   const tabs = [
@@ -741,7 +745,10 @@ function renderSettings(e) {
 // --- Rechte-Vergleich ---------------------------------------------------------
 function renderRules(e) {
   const rows = e.analysis.rows;
-  if (!rows.length) return empty("Keine Rechte-Regeln vorhanden – weder global noch in diesem Projekt.");
+  if (!rows.length) {
+    return el("div", {}, empty("Keine Rechte-Regeln vorhanden – weder global noch in diesem Projekt."),
+              el("div", { class: "section-gap" }), hooksSection(e, `rules:${e.id}`));
+  }
 
   const hasManaged = state.scan.managed.settings.length > 0;
   const layers = e.kind === "global"
@@ -789,7 +796,8 @@ function renderRules(e) {
 
   return el("div", {}, filter,
     visible.length ? el("div", { class: "table-wrap" }, table)
-                   : empty("Keine Abweichungen – alle Regeln kommen aus Global."));
+                   : empty("Keine Abweichungen – alle Regeln kommen aus Global."),
+    el("div", { class: "section-gap" }), hooksSection(e, `rules:${e.id}`));
 }
 
 // --- Dateien (Phase 5: Vorschau) ------------------------------------------------
@@ -871,23 +879,6 @@ function renderMdPreview(m) {
 
 // --- Hooks & MCP (Phase 7) --------------------------------------------------------
 function renderExtras(e) {
-  const hookFiles = e.settings.filter((s) => s.settings && s.settings.hooks);
-  const hookRows = [];
-  for (const s of hookFiles) {
-    for (const [event, groups] of Object.entries(s.settings.hooks || {})) {
-      for (const g of Array.isArray(groups) ? groups : []) {
-        for (const h of Array.isArray(g.hooks) ? g.hooks : []) {
-          hookRows.push(el("tr", {},
-            el("td", {}, LAYER[s.scope] || s.scope),
-            el("td", {}, event),
-            el("td", { class: "rule" }, g.matcher || "*"),
-            el("td", { class: "rule" }, h.command || h.url || h.prompt || JSON.stringify(h)),
-          ));
-        }
-      }
-    }
-  }
-
   const mcpRows = e.mcp.map((m) => el("tr", {},
     el("td", {}, LAYER[m.layer] || m.layer),
     el("td", { class: "rule" }, m.name),
@@ -899,14 +890,9 @@ function renderExtras(e) {
   const inherited = e.kind === "project" ? (state.scan.global.mcp || []) : [];
 
   return el("div", {},
-    el("section", { class: "section" },
-      el("h3", {}, "Hooks"),
-      hookRows.length ? el("div", { class: "table-wrap" }, el("table", {},
-          el("thead", {}, el("tr", {}, el("th", {}, "Ebene"), el("th", {}, "Ereignis"),
-                                       el("th", {}, "Matcher"), el("th", {}, "Befehl"))),
-          el("tbody", {}, hookRows)))
-        : empty("Keine Hooks in den Settings dieser Ebene."),
-      el("p", { class: "muted small" }, "Abweichende Hooks gegenüber Global erscheinen als Warnung unter „Befunde“.")),
+    hooksSection(e, `extras:${e.id}`),
+    el("p", { class: "muted small" }, "Abweichende Hooks gegenüber Global erscheinen als Warnung unter „Befunde“. "
+      + "Alle Hooks aller Projekte: Werkzeug „Hooks“ in der Seitenleiste."),
     el("section", { class: "section" },
       el("h3", {}, "MCP-Server"),
       mcpRows.length ? el("div", { class: "table-wrap" }, el("table", {},
@@ -917,6 +903,400 @@ function renderExtras(e) {
       inherited.length ? el("p", { class: "muted small" },
         `Zusätzlich global verfügbar: ${inherited.map((m) => m.name).join(", ")}`) : null),
   );
+}
+
+// ==========================================================================
+// Hooks: Übersicht, Kurzbeschreibung, Seiten, Kopieren/Verschieben
+// ==========================================================================
+// Ein Hook ist ein Befehl, den Claude Code bei einem Ereignis automatisch
+// ausführt (z. B. „Stop“ = Antwort fertig). Der Scanner liefert je Settings-
+// Datei die Liste „hooks“ mit Kurzbeschreibung und Prüfsumme (sha).
+const HOOK_EVENT_ORDER = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse",
+  "PostToolUseFailure", "Notification", "SubagentStart", "SubagentStop", "Stop", "PreCompact", "PostCompact",
+  "SessionEnd"];
+const PAGE_SIZES = [10, 25, 50, 100];
+
+// Alle Hooks aus einer Liste von Settings-Dateien (je Datei ihre Einträge)
+function hooksOfFiles(e, files, inherited) {
+  const rows = [];
+  for (const s of files) {
+    if (!s.exists) continue;
+    for (const h of s.hooks || []) {
+      rows.push({ ...h, entity: e, scope: s.scope, path: s.path, inherited,
+                  key: `${s.path}#${h.event}#${h.group}#${h.index}` });
+    }
+  }
+  return rows;
+}
+
+// Alle Hooks, jede Datei genau einmal (für die Übersicht)
+function allHookRows() {
+  const items = entities();
+  const rows = items.flatMap((e) => hooksOfFiles(e, e.settings, false));
+  const bySha = new Map();
+  for (const r of rows) bySha.set(r.sha, (bySha.get(r.sha) || 0) + 1);
+  for (const r of rows) r.copies = bySha.get(r.sha) - 1;
+  return rows;
+}
+
+// Was in einem Projekt wirksam ist: globale Hooks (geerbt) + eigene
+function effectiveHookRows(e) {
+  const all = allHookRows();
+  const own = all.filter((r) => r.entity.id === e.id);
+  if (e.kind !== "project") return own;
+  const inherited = all.filter((r) => r.entity.id === "global").map((r) => ({ ...r, inherited: true }));
+  return [...inherited, ...own];
+}
+
+function sortHooks(rows) {
+  const order = (ev) => { const i = HOOK_EVENT_ORDER.indexOf(ev); return i < 0 ? 99 : i; };
+  const layer = { managed: 0, global: 1, project: 2, local: 3 };
+  return [...rows].sort((a, b) =>
+    (a.entity.kind === "global" ? -1 : 0) - (b.entity.kind === "global" ? -1 : 0)
+    || a.entity.name.localeCompare(b.entity.name, "de")
+    || layer[a.scope] - layer[b.scope]
+    || order(a.event) - order(b.event) || a.group - b.group || a.index - b.index);
+}
+
+// --- Seiten ------------------------------------------------------------------------
+// state.pages[key] = aktuelle Seite (ab 0); state.pageSize gilt für alle Hook-Tabellen.
+// controls ist eine Funktion, damit die Leiste über und unter der Tabelle stehen kann.
+function paginate(list, key) {
+  const size = state.pageSize;
+  const pages = Math.max(1, Math.ceil(list.length / size));
+  const page = Math.min(state.pages[key] || 0, pages - 1);
+  const from = page * size;
+  const items = list.slice(from, from + size);
+  const go = (p) => { state.pages[key] = Math.max(0, Math.min(pages - 1, p)); render(); };
+  const controls = list.length > PAGE_SIZES[0] ? () => el("div", { class: "pager" },
+    el("button", { type: "button", class: "small-btn", disabled: page === 0 ? true : null,
+                   onclick: () => go(0), title: "Erste Seite" }, "«"),
+    el("button", { type: "button", class: "small-btn", disabled: page === 0 ? true : null,
+                   onclick: () => go(page - 1) }, "‹ Zurück"),
+    el("span", { class: "small" }, `Seite ${page + 1} von ${pages}`),
+    el("button", { type: "button", class: "small-btn", disabled: page >= pages - 1 ? true : null,
+                   onclick: () => go(page + 1) }, "Weiter ›"),
+    el("button", { type: "button", class: "small-btn", disabled: page >= pages - 1 ? true : null,
+                   onclick: () => go(pages - 1), title: "Letzte Seite" }, "»"),
+    el("span", { class: "muted small" }, `${from + 1}–${from + items.length} von ${list.length}`),
+    el("label", { class: "small" }, "Pro Seite ",
+      el("select", { onchange: (ev) => { state.pageSize = Number(ev.target.value); state.pages = {};
+                                         savePrefs(); render(); } },
+        PAGE_SIZES.map((n) => el("option", { value: String(n), selected: n === size ? true : null }, String(n))))),
+  ) : null;
+  return { items, controls };
+}
+
+// --- Darstellung -----------------------------------------------------------------
+const HOOK_RISK = { high: "hohes Risiko", medium: "erhöhtes Risiko" };
+
+function hookCommandCell(r) {
+  const text = r.command || JSON.stringify(r.hook);
+  const short = text.length > 90 ? text.slice(0, 90) + " …" : text;
+  return text.length > 90
+    ? el("details", { class: "hook-cmd" }, el("summary", {}, el("code", {}, short)), el("code", { class: "full" }, text))
+    : el("code", { class: "hook-cmd" }, text);
+}
+
+function hookTable(rows, opts = {}) {
+  const { key, showEntity = false, emptyText = "Keine Hooks." } = opts;
+  if (!rows.length) return empty(emptyText);
+  const { items, controls } = paginate(rows, key);
+  const table = el("table", { class: "hooks-table" },
+    el("thead", {}, el("tr", {},
+      showEntity ? el("th", {}, "Projekt") : null,
+      el("th", {}, "Ebene"), el("th", {}, "Wann"), el("th", {}, "Was passiert"),
+      el("th", {}, "Befehl"), el("th", {}, ""))),
+    el("tbody", {}, items.map((r) => el("tr", { class: r.inherited ? "inherited" : null },
+      showEntity ? el("td", {}, el("button", { type: "button", class: "link-btn",
+        onclick: () => { state.tab = "extras"; select(r.entity.id); } }, r.entity.name)) : null,
+      el("td", { class: "nowrap" }, LAYER[r.scope] || r.scope,
+        r.inherited ? el("span", { class: "via" }, "von Global geerbt") : null),
+      el("td", {}, el("strong", {}, r.event),
+        el("span", { class: "via" }, r.description.when),
+        r.description.where !== "immer" ? el("span", { class: "via" }, r.description.where) : null),
+      el("td", {}, r.description.what,
+        r.description.notes.length ? el("span", { class: "via" }, r.description.notes.join(" · ")) : null,
+        r.description.risk ? el("span", { class: `hook-risk ${r.description.risk}` }, HOOK_RISK[r.description.risk]) : null,
+        r.copies ? el("span", { class: "via" }, `gleich in ${r.copies} weiteren Datei${r.copies > 1 ? "en" : ""}`) : null),
+      el("td", {}, hookCommandCell(r),
+        el("span", { class: "via" }, [r.type !== "command" ? `Typ: ${r.type}` : null,
+          r.timeout ? `Zeitlimit: ${r.timeout} s` : null].filter(Boolean).join(" · ") || null)),
+      el("td", { class: "nowrap" }, r.scope === "managed" ? el("span", { class: "muted small" }, "verwaltet")
+        : el("button", { type: "button", class: "small-btn", onclick: () => openHookTransfer(r) },
+             "Kopieren / Verschieben …")),
+    ))));
+  return el("div", {}, controls && controls(), el("div", { class: "table-wrap" }, table),
+            controls && items.length >= 10 ? controls() : null);
+}
+
+// --- Werkzeug „Hooks“ -------------------------------------------------------------
+function renderHooksTool() {
+  const all = sortHooks(allHookRows());
+  const f = state.hookFilter;
+  const events = [...new Set(all.map((r) => r.event))]
+    .sort((a, b) => (HOOK_EVENT_ORDER.indexOf(a) + 100) % 200 - (HOOK_EVENT_ORDER.indexOf(b) + 100) % 200);
+  const owners = [...new Map(all.map((r) => [r.entity.id, r.entity.name])).entries()];
+  const q = f.query.trim().toLowerCase();
+  const rows = all.filter((r) =>
+    (!f.event || r.event === f.event)
+    && (!f.entity || r.entity.id === f.entity)
+    && (!f.scope || r.scope === f.scope)
+    && (!f.risk || r.description.risk)
+    && (!q || [r.entity.name, r.event, r.command, r.description.summary, r.matcher].join(" ").toLowerCase().includes(q)));
+  const setF = (k, v) => { state.hookFilter = { ...state.hookFilter, [k]: v }; state.pages.hooks = 0; render(); };
+  const byEvent = new Map();
+  for (const r of all) byEvent.set(r.event, (byEvent.get(r.event) || 0) + 1);
+  const projectsWithHooks = new Set(all.filter((r) => r.entity.kind === "project").map((r) => r.entity.id)).size;
+
+  return [
+    el("div", { class: "page-head" }, el("h2", {}, "Hooks")),
+    el("p", { class: "muted" }, "Alle Hooks aus Global und allen Projekten – mit Kurzbeschreibung, was sie tun. "
+      + "Über „Kopieren / Verschieben …“ lässt sich ein Hook in andere Projekte übernehmen."),
+    el("details", { class: "help-box" },
+      el("summary", {}, "Was sind Hooks?"),
+      el("p", {}, "Ein Hook ist ein Befehl, den Claude Code bei einem bestimmten Ereignis ",
+        el("strong", {}, "automatisch"), " ausführt – ohne Rückfrage. Beispiele: einen Ton abspielen, wenn Claude fertig ist ",
+        "(", el("code", {}, "Stop"), "), Code formatieren, nachdem eine Datei bearbeitet wurde (", el("code", {}, "PostToolUse"),
+        "), oder einen Befehl prüfen, bevor er läuft (", el("code", {}, "PreToolUse"), ")."),
+      el("p", {}, "Hooks aus ", el("strong", {}, "Global"), " gelten in jedem Projekt. Hooks eines Projekts stehen in ",
+        el("code", {}, ".claude/settings.json"), " (geteilt, meist im Git) oder ", el("code", {}, ".claude/settings.local.json"),
+        " (nur auf diesem Rechner). Alle zutreffenden Hooks laufen – ein Projekt-Hook ersetzt keinen globalen."),
+      el("p", { class: "muted small" }, "Die Kurzbeschreibung wird anhand typischer Befehle erkannt und ist eine Hilfe, "
+        + "keine Garantie. Maßgeblich ist der Befehl daneben (Geheimnisse darin sind maskiert).")),
+    el("div", { class: "hook-stats" },
+      el("span", {}, el("strong", {}, String(all.length)), " Hooks"),
+      el("span", {}, el("strong", {}, String(projectsWithHooks)), ` von ${entities().length - 1} Projekten mit eigenen Hooks`),
+      [...byEvent.entries()].map(([ev, n]) => el("button", {
+        type: "button", class: `small-btn${f.event === ev ? " primary" : ""}`,
+        onclick: () => setF("event", f.event === ev ? "" : ev), title: "Nach Ereignis filtern",
+      }, `${ev} (${n})`))),
+    all.length ? el("div", { class: "filters" },
+      el("input", { class: "search", type: "search", placeholder: "Suchen (Befehl, Beschreibung, Projekt) …",
+                    value: f.query, oninput: (ev) => { state.hookFilter.query = ev.target.value; state.pages.hooks = 0;
+                      clearTimeout(renderHooksTool.t); renderHooksTool.t = setTimeout(() => {
+                        render(); const s = document.querySelector(".filters .search");
+                        if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 250); } }),
+      el("select", { onchange: (ev) => setF("entity", ev.target.value) },
+        el("option", { value: "" }, "Alle Projekte"),
+        owners.map(([id, name]) => el("option", { value: id, selected: f.entity === id ? true : null }, name))),
+      el("select", { onchange: (ev) => setF("event", ev.target.value) },
+        el("option", { value: "" }, "Alle Ereignisse"),
+        events.map((ev) => el("option", { value: ev, selected: f.event === ev ? true : null }, ev))),
+      el("select", { onchange: (ev) => setF("scope", ev.target.value) },
+        el("option", { value: "" }, "Alle Ebenen"),
+        ["global", "project", "local", "managed"].map((s) => el("option", { value: s, selected: f.scope === s ? true : null }, LAYER[s]))),
+      el("label", {}, el("input", { type: "checkbox", checked: f.risk, onchange: (ev) => setF("risk", ev.target.checked) }),
+        " Nur mit Risiko"),
+      (f.query || f.event || f.entity || f.scope || f.risk) ? el("button", { type: "button", class: "link-btn",
+        onclick: () => { state.hookFilter = { query: "", event: "", entity: "", scope: "", risk: false }; render(); } },
+        "Filter zurücksetzen") : null,
+      el("span", { class: "muted small" }, `${rows.length} von ${all.length}`)) : null,
+    hookTable(rows, { key: "hooks", showEntity: true,
+      emptyText: all.length ? "Kein Hook passt zu den Filtern." : "Noch keine Hooks – weder global noch in einem Projekt." }),
+  ];
+}
+
+// Abschnitt für Projektansichten (Rechte-Vergleich und Hooks & MCP)
+function hooksSection(e, key) {
+  const rows = sortHooks(effectiveHookRows(e));
+  const own = rows.filter((r) => !r.inherited).length;
+  return el("section", { class: "section" },
+    el("h3", {}, `Hooks (${rows.length})`),
+    el("p", { class: "muted small" }, e.kind === "project"
+      ? `Befehle, die in diesem Projekt automatisch laufen: ${own} eigene, ${rows.length - own} von Global geerbt.`
+      : "Befehle, die in jedem Projekt automatisch laufen."),
+    hookTable(rows, { key, emptyText: e.kind === "project"
+      ? "In diesem Projekt laufen keine Hooks – weder eigene noch globale." : "Keine globalen Hooks." }));
+}
+
+// --- Kopieren / Verschieben ---------------------------------------------------------
+function openHookTransfer(r) {
+  const modal = document.getElementById("modal");
+  const items = entities();
+  const t = { mode: "copy", scope: "project", selected: new Set(), query: "" };
+
+  // Ziel-Datei eines Projekts/Global für die gewählte Ebene
+  const targetFile = (e) => e.kind === "global"
+    ? e.settings.find((s) => s.scope === "global")
+    : e.settings.find((s) => s.scope === t.scope);
+  const status = (e) => {
+    const file = targetFile(e);
+    if (!file) return { disabled: true, note: "nicht verfügbar" };
+    if (file.path === r.path) return { disabled: true, note: "Quelle" };
+    if ((file.hooks || []).some((h) => h.sha === r.sha)) return { disabled: true, note: "bereits vorhanden" };
+    return { disabled: false, note: file.exists ? null : "Datei wird angelegt" };
+  };
+
+  const hookBox = () => el("div", { class: "hook-box" },
+    el("div", {}, el("strong", {}, r.event), " · ", r.description.summary),
+    el("code", { class: "hook-cmd full" }, r.command),
+    el("div", { class: "muted small" }, "Quelle: ", r.entity.name, ` (${LAYER[r.scope]}) – `, el("span", { class: "path" }, r.path)));
+
+  const form = () => {
+    const q = t.query.trim().toLowerCase();
+    const list = items.filter((e) => !q || e.name.toLowerCase().includes(q));
+    for (const id of [...t.selected]) { const e = findEntity(id); if (!e || status(e).disabled) t.selected.delete(id); }
+    const next = el("button", { type: "button", class: "primary", disabled: t.selected.size ? null : true,
+                                onclick: () => showPreview() }, "Weiter zur Vorschau");
+    const modeCard = (mode, title, text) => el("label", { class: `choice${t.mode === mode ? " active" : ""}` },
+      el("input", { type: "radio", name: "hook-mode", checked: t.mode === mode ? true : null,
+                    onchange: () => { t.mode = mode; form(); } }),
+      el("span", {}, el("strong", {}, title), el("span", { class: "muted small block" }, text)));
+    modal.replaceChildren(...[
+      el("h2", { id: "modal-title" }, "Hook kopieren oder verschieben"),
+      hookBox(),
+      el("h3", { class: "modal-sub" }, "1. Was soll passieren?"),
+      el("div", { class: "choices" },
+        modeCard("copy", "Kopieren", `Der Hook bleibt in ${r.entity.name} und kommt zusätzlich in die Ziele.`),
+        modeCard("move", "Verschieben", `Der Hook wird aus ${r.entity.name} entfernt und in die Ziele eingefügt.`)),
+      el("h3", { class: "modal-sub" }, "2. In welche Datei der Projekte?"),
+      el("div", { class: "choices" },
+        el("label", { class: `choice${t.scope === "project" ? " active" : ""}` },
+          el("input", { type: "radio", name: "hook-scope", checked: t.scope === "project" ? true : null,
+                        onchange: () => { t.scope = "project"; form(); } }),
+          el("span", {}, el("strong", {}, "Projekt"), el("span", { class: "muted small block" },
+            ".claude/settings.json – geteilt, landet meist im Git"))),
+        el("label", { class: `choice${t.scope === "local" ? " active" : ""}` },
+          el("input", { type: "radio", name: "hook-scope", checked: t.scope === "local" ? true : null,
+                        onchange: () => { t.scope = "local"; form(); } }),
+          el("span", {}, el("strong", {}, "Lokal"), el("span", { class: "muted small block" },
+            ".claude/settings.local.json – nur auf diesem Rechner")))),
+      el("p", { class: "muted small" }, "Global hat nur eine Datei (settings.json) – ein Hook dort gilt in allen Projekten."),
+      el("h3", { class: "modal-sub" }, `3. Ziele wählen (${t.selected.size} gewählt)`),
+      items.length > 8 ? el("input", { class: "search", type: "search", placeholder: "Projekt suchen …", value: t.query,
+        oninput: (ev) => { t.query = ev.target.value; form(); const s = modal.querySelector(".search");
+                           s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }) : null,
+      el("div", { class: "filters" },
+        el("button", { type: "button", class: "link-btn", onclick: () => {
+          list.forEach((e) => { if (!status(e).disabled && e.kind === "project") t.selected.add(e.id); }); form(); } },
+          "Alle Projekte"),
+        el("button", { type: "button", class: "link-btn", onclick: () => { t.selected.clear(); form(); } }, "Keine")),
+      el("div", { class: "target-list" }, list.map((e) => {
+        const st = status(e);
+        return el("label", { class: `target${st.disabled ? " disabled" : ""}` },
+          el("input", { type: "checkbox", disabled: st.disabled ? true : null, checked: t.selected.has(e.id) ? true : null,
+                        onchange: (ev) => { ev.target.checked ? t.selected.add(e.id) : t.selected.delete(e.id); form(); } }),
+          el("span", { class: "grow" }, e.name, e.kind === "global" ? el("span", { class: "muted small" }, " (alle Projekte)") : null),
+          st.note ? el("span", { class: "muted small" }, st.note) : null);
+      })),
+      el("div", { class: "modal-actions" },
+        el("button", { type: "button", onclick: () => modal.close() }, "Abbrechen"),
+        next),
+    ].filter(Boolean));
+  };
+
+  const request = () => ({
+    source: r.path, sha: r.sha, mode: t.mode,
+    targets: [...t.selected].map((id) => ({ id, scope: id === "global" ? "global" : t.scope })),
+  });
+
+  const showPreview = async () => {
+    modal.replaceChildren(el("p", { class: "muted" }, "Vorschau wird erstellt …"));
+    let p;
+    try {
+      p = await api("/api/hooks/preview", request());
+    } catch (err) {
+      modal.replaceChildren(
+        el("h2", { id: "modal-title" }, "Nicht möglich"),
+        el("div", { class: "error-box" }, err.message),
+        el("div", { class: "modal-actions" },
+          el("button", { type: "button", onclick: () => form() }, "‹ Zurück"),
+          el("button", { type: "button", onclick: () => modal.close() }, "Schließen")));
+      return;
+    }
+    const isMove = p.mode === "move";
+    const targets = p.files.filter((x) => x.role === "target");
+    const targetNames = targets.map((x) => `${x.name} (${LAYER[x.scope]})`).join(", ");
+    let sharedOk = false;
+    const go = el("button", { type: "button", class: `primary${isMove ? " danger" : ""}`,
+                              disabled: p.shared ? true : null, onclick: (ev) => apply(ev, p, sharedOk) },
+                  isMove ? "Jetzt verschieben" : "Jetzt kopieren");
+    modal.replaceChildren(...[
+      el("h2", { id: "modal-title" }, isMove ? "Hook verschieben?" : "Hook kopieren?"),
+      el("div", { class: `mode-banner ${p.mode}` },
+        el("strong", {}, isMove ? "Verschieben" : "Kopieren"),
+        el("p", {}, isMove
+          ? [`Der Hook wird aus ${p.source.name} (${LAYER[p.source.scope]}) `, el("strong", {}, "entfernt"),
+             targets.length ? ` und in ${targetNames} eingefügt.` : " – in den Zielen ist er bereits vorhanden."]
+          : [`Der Hook bleibt in ${p.source.name} (${LAYER[p.source.scope]}) und wird zusätzlich in ${targetNames} eingefügt.`]),
+        el("button", { type: "button", class: "link-btn", onclick: () => { t.mode = isMove ? "copy" : "move"; showPreview(); } },
+           isMove ? "Doch nur kopieren (Hook bleibt in der Quelle)" : "Stattdessen verschieben")),
+      hookBox(),
+      p.skipped.length ? el("p", { class: "muted small" }, "Übersprungen: ",
+        p.skipped.map((x) => `${x.name} (${LAYER[x.scope]}) – ${x.reason}`).join("; ")) : null,
+      el("h3", { class: "modal-sub" }, "Änderungen an den Dateien"),
+      p.files.map((x, i) => el("details", { class: "section", open: i === 0 ? true : null },
+        el("summary", {}, el("strong", {}, x.role === "source" ? "Quelle – Hook wird entfernt: " : "Ziel – Hook wird eingefügt: "),
+          `${x.name} (${LAYER[x.scope]})`, x.created ? " · Datei wird neu angelegt" : "", " ", locationBadge(x.location),
+          el("span", { class: "path block" }, x.path)),
+        renderDiff(x.diff, { a: "Vorher", b: "Nachher", diff: "Änderung" }))),
+      el("p", { class: "muted small" }, "Vor dem Schreiben wird von jeder vorhandenen Datei eine Sicherungskopie angelegt. "
+        + "Die Dateien werden neu formatiert; Kommentare darin gehen verloren. Rückgängig jederzeit unter „Änderungen“."),
+      p.shared ? el("div", { class: "trust-box" },
+        el("strong", {}, "Geteilte Datei"),
+        el("p", { class: "small" }, "Mindestens eine Datei liegt auf einem Netzlaufwerk oder in der Cloud. "
+          + "Die Änderung gilt damit für alle, die dieses Projekt nutzen."),
+        el("label", { class: "small" }, el("input", { type: "checkbox",
+          onchange: (ev) => { sharedOk = ev.target.checked; go.disabled = !sharedOk; } }),
+          " Ich habe verstanden, dass die Änderung auch andere betrifft")) : null,
+      el("div", { class: "modal-error" }),
+      el("div", { class: "modal-actions" },
+        el("button", { type: "button", onclick: () => modal.close() }, "Abbrechen"),
+        el("button", { type: "button", onclick: () => form() }, "‹ Zurück zur Auswahl"),
+        go),
+    ].flat(Infinity).filter(Boolean));
+  };
+
+  const apply = async (ev, p, sharedOk) => {
+    ev.target.disabled = true;
+    ev.target.textContent = "Wird geschrieben …";
+    try {
+      const data = await api("/api/hooks/apply", { ...request(), mode: p.mode,
+        confirmed: Object.fromEntries(p.files.map((x) => [x.path, x.after_sha])),
+        confirm_shared: p.shared ? sharedOk : false });
+      state.scan = data.scan;
+      await loadChanges();
+      render();
+      done(data.change, p);
+    } catch (err) {
+      modal.querySelector(".modal-error").replaceChildren(el("div", { class: "error-box" }, err.message));
+      ev.target.disabled = false;
+      ev.target.textContent = p.mode === "move" ? "Jetzt verschieben" : "Jetzt kopieren";
+    }
+  };
+
+  // Ergebnis – mit „Rückgängig“ direkt hier, falls Kopieren und Verschieben verwechselt wurden
+  const done = (change, p) => {
+    const undoBtn = el("button", { type: "button", onclick: async (ev) => {
+      ev.target.disabled = true;
+      try {
+        const data = await api("/api/undo", { id: change.id });
+        state.scan = data.scan;
+        await loadChanges();
+        render();
+        modal.close();
+        toast("Rückgängig gemacht – alle Dateien sind wieder wie vorher.");
+      } catch (err) {
+        modal.querySelector(".modal-error").replaceChildren(el("div", { class: "error-box" }, err.message));
+        ev.target.disabled = false;
+      }
+    } }, p.mode === "move" ? "Rückgängig (doch nicht verschieben)" : "Rückgängig (doch nicht kopieren)");
+    modal.replaceChildren(
+      el("h2", { id: "modal-title" }, p.mode === "move" ? "Hook verschoben ✓" : "Hook kopiert ✓"),
+      el("p", {}, change.message),
+      el("ul", { class: "involved" }, change.files.map((x) => el("li", {}, pathLink(x.path),
+        x.created ? " – neu angelegt" : [" — Sicherung: ", pathLink(x.backup)]))),
+      el("p", { class: "muted small" }, "Verwechselt? „Rückgängig“ stellt alle Dateien wieder her "
+        + "(auch später noch unter „Änderungen“, solange die Dateien nicht erneut verändert wurden)."),
+      el("div", { class: "modal-error" }),
+      el("div", { class: "modal-actions" }, undoBtn,
+        el("button", { type: "button", class: "primary", onclick: () => modal.close() }, "Fertig")),
+    );
+  };
+
+  form();
+  if (!modal.open) modal.showModal();
 }
 
 // ==========================================================================
@@ -1899,7 +2279,7 @@ function renderChanges() {
     modal.replaceChildren(
       el("h2", { id: "modal-title" }, "Änderung rückgängig machen?"),
       el("p", {}, el("strong", {}, c.label)),
-      el("p", { class: "muted" }, "Die Sicherungskopie wird zurückgespielt in:"),
+      el("p", { class: "muted" }, "Die Sicherungskopie wird zurückgespielt in (neu angelegte Dateien werden gelöscht):"),
       el("ul", { class: "involved" }, c.files.map((x) => el("li", {}, el("span", { class: "path" }, x.path)))),
       el("div", { class: "modal-error" }),
       el("div", { class: "modal-actions" },
@@ -1910,7 +2290,7 @@ function renderChanges() {
   };
   return [
     el("div", { class: "page-head" }, el("h2", {}, "Änderungen")),
-    el("p", { class: "muted" }, "Alle Korrekturen, die das Dashboard geschrieben hat – mit Sicherungskopie."),
+    el("p", { class: "muted" }, "Alle Korrekturen und kopierten/verschobenen Hooks, die das Dashboard geschrieben hat – mit Sicherungskopie."),
     list.length ? el("div", { class: "findings" }, list.map((c) => el("article", { class: `finding ${c.undone ? "acked" : "info"}` },
       el("div", { class: "finding-head" },
         el("h3", {}, c.label), el("span", { class: "grow" }),
@@ -1919,7 +2299,8 @@ function renderChanges() {
                  : el("button", { type: "button", onclick: () => undo(c) }, "Rückgängig")),
       el("div", { class: "muted" }, c.message),
       el("ul", { class: "involved" }, c.files.map((x) => el("li", {},
-        pathLink(x.path), " — Sicherung: ", pathLink(x.backup)))),
+        pathLink(x.path), x.created ? " — neu angelegt (Rückgängig löscht sie wieder)"
+                                    : [" — Sicherung: ", pathLink(x.backup)]))),
     ))) : empty("Noch keine Änderungen."),
   ];
 }
@@ -1989,7 +2370,7 @@ function render() {
   if (!state.scan) return;
   groupCache = null;
   const tools = { "tool:findings": renderAllFindings, "tool:rights": renderRightsTool,
-                  "tool:equip": renderEquipment,
+                  "tool:equip": renderEquipment, "tool:hooks": renderHooksTool,
                   "tool:markdown": renderMarkdownTool,
                   "tool:changes": renderChanges, "tool:setup": renderSetup };
   // Ersteinrichtung: bis die Ablageorte gespeichert sind, nur den Einrichtungsbildschirm zeigen

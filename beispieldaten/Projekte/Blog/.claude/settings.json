@@ -1,12 +1,30 @@
 {
   "permissions": {
-    "allow": ["Edit(content/**)"]
+    "allow": [
+      "Edit(content/**)"
+    ]
   },
   "hooks": {
     "PostToolUse": [
       {
         "matcher": "Edit",
-        "hooks": [{ "type": "command", "command": "npm run lint" }]
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npm run lint"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe -NoProfile -Command \"(New-Object Media.SoundPlayer 'C:/Windows/Media/Windows Notify System Generic.wav').PlaySync()\"",
+            "timeout": 10
+          }
+        ]
       }
     ]
   }

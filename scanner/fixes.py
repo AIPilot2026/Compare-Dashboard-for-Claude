@@ -236,6 +236,58 @@ class FixManager:
             self._save_changes(self.changes() + [entry])
             return entry
 
+    # --- Hooks kopieren/verschieben ------------------------------------------------
+    def apply_hook_transfer(self, scan: dict, body: dict, confirmed: dict, confirm_shared: bool = False) -> dict:
+        """Schreibt genau die Vorschau aus hooktransfer.preview_transfer (mit Sicherung)."""
+        from .hooktransfer import describe_transfer, preview_transfer
+        with self._lock:
+            proposal = preview_transfer(scan, body)
+            if proposal["shared"] and confirm_shared is not True:
+                raise FixError("Eine betroffene Datei liegt auf einem Netzlaufwerk oder in der Cloud – "
+                               "bitte ausdrücklich bestätigen, dass die Änderung andere betreffen kann")
+            confirmed = {os.path.normcase(k): v for k, v in (confirmed or {}).items()}
+            for f in proposal["files"]:
+                if confirmed.get(os.path.normcase(f["path"])) != f["after_sha"]:
+                    raise FixError("Der Vorschlag hat sich seit der Vorschau geändert – bitte erneut ansehen")
+
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            change_id = uuid.uuid4().hex[:12]
+            self.backup_dir.mkdir(parents=True, exist_ok=True)
+            written = []
+            # Ziele zuerst, die Quelle (beim Verschieben) zuletzt: schlägt unterwegs etwas
+            # fehl, ist der Hook höchstens doppelt vorhanden, aber nie verloren.
+            for n, f in enumerate(proposal["files"]):
+                path = Path(f["path"])
+                backup = None
+                created_dir = False
+                if f["created"]:
+                    if path.exists():
+                        raise FixError(f"{path} ist inzwischen vorhanden – bitte neu scannen")
+                    created_dir = not path.parent.exists()
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                else:
+                    backup = self.backup_dir / f"{stamp}_{change_id}_{n}_{f['scope']}_{path.name}"
+                    shutil.copy2(path, backup)
+                atomic_write_bytes(path, f["after"].encode("utf-8"))
+                written.append({"path": str(path), "backup": str(backup) if backup else None,
+                                "created": f["created"], "created_dir": created_dir, "role": f["role"],
+                                "before_sha": f["before_sha"], "after_sha": f["after_sha"]})
+
+            label, message = describe_transfer(proposal)
+            entry = {
+                "id": change_id,
+                "time": datetime.now(timezone.utc).isoformat(),
+                "kind": "hook-" + proposal["mode"],
+                "fingerprint": None,
+                "label": label,
+                "title": label,
+                "message": message,
+                "files": written,
+                "undone": None,
+            }
+            self._save_changes(self.changes() + [entry])
+            return entry
+
     # --- Rückgängig ----------------------------------------------------------------
     def undo(self, change_id: str) -> dict:
         with self._lock:
@@ -246,14 +298,26 @@ class FixManager:
             if entry.get("undone"):
                 raise FixError("Diese Änderung wurde bereits rückgängig gemacht")
             for f in entry["files"]:
-                path, backup = Path(f["path"]), Path(f["backup"])
-                if not backup.is_file():
-                    raise FixError(f"Sicherung fehlt: {backup}")
+                path = Path(f["path"])
+                if not f.get("created"):
+                    backup = Path(f.get("backup") or "")
+                    if not f.get("backup") or not backup.is_file():
+                        raise FixError(f"Sicherung fehlt: {backup}")
+                if is_link(path):
+                    raise FixError(f"{path} ist eine Verknüpfung – wird aus Sicherheitsgründen nicht verändert")
                 if not path.is_file() or sha256_bytes(path.read_bytes()) != f["after_sha"]:
                     raise FixError(f"{path} wurde seit der Änderung erneut verändert – "
                                    "Rückgängig ist nicht mehr sicher möglich")
             for f in entry["files"]:
-                atomic_write_bytes(Path(f["path"]), Path(f["backup"]).read_bytes())
+                if f.get("created"):
+                    Path(f["path"]).unlink()      # vom Dashboard angelegt → wieder entfernen
+                    if f.get("created_dir"):
+                        try:
+                            Path(f["path"]).parent.rmdir()   # nur wenn leer
+                        except OSError:
+                            pass
+                else:
+                    atomic_write_bytes(Path(f["path"]), Path(f["backup"]).read_bytes())
             entry["undone"] = datetime.now(timezone.utc).isoformat()
             self._save_changes(changes)
             return entry

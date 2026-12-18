@@ -173,5 +173,7 @@ def load_settings(path: Path, scope: str) -> dict:
         return info
 
     info["permissions"] = extract_permissions(data.get("permissions"))
+    from .hooks import extract_hooks   # spät importiert: hooks.py nutzt mask_secrets von hier
+    info["hooks"], info["hook_issues"] = extract_hooks(data.get("hooks"))
     info["settings"] = {k: mask_secrets(v, k) for k, v in data.items() if k != "permissions"}
     return info
