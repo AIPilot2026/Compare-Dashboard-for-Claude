@@ -12,6 +12,7 @@ from .fileinfo import atomic_write_bytes
 from .locations import ROOT_SCAN_TIMEOUT, LocationTimeout, classify, run_with_timeout
 from .markdown import GLOBAL_PATTERNS, PROJECT_PATTERNS, collect_markdown
 from .mcp import project_servers, read_user_config
+from .misplaced import find_misplaced
 from .settings import PERMISSION_LISTS, load_settings
 
 SCHEMA_VERSION = 1
@@ -33,6 +34,8 @@ def scan_project(path: Path, root: Path, markers: list[str], local_mcp: dict) ->
         ],
         "markdown": collect_markdown(path, PROJECT_PATTERNS, include_all=True),
         "mcp": project_servers(path, local_mcp),
+        # Settings-Dateien, die Claude Code nicht liest (falscher Ort oder Name)
+        "misplaced": find_misplaced(path),
     }
 
 

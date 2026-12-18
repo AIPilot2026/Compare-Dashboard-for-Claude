@@ -129,7 +129,8 @@ Beispiel (global wie im Screenshot, Projekt abweichend):
 4. **Erweiterung** – Projekt erlaubt mehr als global (Hinweis, kein Fehler)
 5. **Syntaxfehler** – ungültige Regeln, z. B. `"Edit src/**"` statt korrekt `"Edit(src/**)"`, oder Kommentare (`//`) in JSON-Dateien
 6. **Andere Settings** – abweichende Werte bei `defaultMode`, `model`, `env`, Hooks, MCP-Servern
-7. **Risiko** – weit gefasste Erlaubnisse der eigenen Ebene, sofern sie wirklich wirken (nicht durch `deny`/`ask` überdeckt):
+7. **Falsche Ablage** – Settings-Dateien, die Claude Code nicht liest (`scanner\misplaced.py`): direkt im Projektordner, im Ordner `claude` ohne Punkt, in `.claude\.claude\`, oder in `.claude` mit anderem Namen. Außerhalb von `.claude` nur, wenn die Datei typische Claude-Schlüssel enthält (`permissions`, `hooks` …), damit Einstellungen anderer Programme nicht gemeldet werden. Warnung bei Hooks/Rechten bzw. fehlender richtiger Datei, sonst Hinweis (z. B. Sicherungskopie)
+8. **Risiko** – weit gefasste Erlaubnisse der eigenen Ebene, sofern sie wirklich wirken (nicht durch `deny`/`ask` überdeckt):
    - **Hohes Risiko** (Warnung): `Bash`/`PowerShell` ohne Muster (jeder Befehl), Schreibrechte außerhalb des Projekts (`~/…`, `//…`, Laufwerkspfade), Modus `bypassPermissions`
    - **Erhöhtes Risiko** (Hinweis): `Edit`/`Write`/`NotebookEdit` ohne Muster (jede Datei), `WebFetch` ohne Muster, heikle Befehle wie `rm`, `curl`, `sudo`, `git push`, `Remove-Item`, sowie `enableAllProjectMcpServers`
    - Anzeige: eigene Spalte „Risiko“ in der Abweichungs-Tabelle, Kennzeichen an der Regel in „Einstellungen“ und in der Rechte-Übersicht, Befund unter „Befunde“ (bestätigbar wie alle anderen, keine automatische Korrektur)
@@ -246,7 +247,7 @@ Dashboard für Claude\
    - „Bericht exportieren“ → Markdown-Datei mit Status, Befunden (bestätigt ja/nein), Rechte-Tabellen und Änderungen
    - „Auto-Scan“ → alle 60 Sekunden neu scannen (pausiert, wenn das Fenster verdeckt oder ein Dialog offen ist)
 
-**Tests:** 122 automatische Tests (davon 15 für Hooks) (Scanner, Analyse, Server, Bestätigungen, Korrekturen inkl. Sicherheitsprüfungen, MCP).
+**Tests:** 130 automatische Tests (davon 15 für Hooks, 8 für falsch abgelegte Settings-Dateien) (Scanner, Analyse, Server, Bestätigungen, Korrekturen inkl. Sicherheitsprüfungen, MCP).
 
 ### Mögliche nächste Schritte
 - Widersprüchliche Anweisungen in `.md`-Dateien inhaltlich erkennen (z. B. mit Claude)

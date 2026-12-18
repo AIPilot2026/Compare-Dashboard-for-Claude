@@ -21,6 +21,7 @@ const TYPE = {
   setting: "Einstellung",
   mcp: "MCP-Server",
   risk: "Risiko",
+  misplaced: "Falsche Ablage",
 };
 const RISK = { high: "hohes Risiko", medium: "erhöhtes Risiko" };
 
@@ -203,7 +204,7 @@ if (!takeTokenFromHash()) {
 
 // Wird der Link mit Schlüssel in einem bereits offenen Tab aufgerufen, lädt der
 // Browser nicht neu – dann hier übernehmen und neu laden.
-window.addEventListener("hashchange", () => { if (takeTokenFromHash()) load(false); });
+window.addEventListener("hashchange", () => { if (takeTokenFromHash()) load(true); });
 
 class TokenError extends Error {}
 
@@ -362,7 +363,7 @@ const OVERVIEW_COLS = [
   { key: "more", label: "Mehr erlaubt", cls: "stat-warn", title: "Regeln, die mehr erlauben als Global" },
   { key: "less", label: "Eingeschränkt", cls: "stat-info", title: "Regeln, die mehr einschränken als Global" },
   { key: "settings", label: "Einstellungen", cls: "stat-warn",
-    title: "Abweichende Einstellungen (z. B. Modus, Hooks, Modell)" },
+    title: "Abweichende Einstellungen (z. B. Modus, Hooks, Modell) und Settings-Dateien an falscher Stelle" },
   { key: "other", label: "Weitere", cls: "stat-info", title: "MCP-Server und Überlappungen" },
   { key: "open", label: "Offen", title: "Alle offenen Befunde" },
   { key: "acked", label: "Bestätigt", cls: "stat-ack", title: "Als einverstanden bestätigt" },
@@ -392,7 +393,7 @@ function overviewRow(e) {
     risk: n((f) => f.type === "risk"),
     more: n((f) => f.type === "difference" && f.title === "Erweiterung"),
     less: n((f) => f.type === "difference" && f.title === "Einschränkung"),
-    settings: n((f) => f.type === "setting"),
+    settings: n((f) => f.type === "setting" || f.type === "misplaced"),
     other: n((f) => f.type === "mcp" || f.type === "overlap"),
     open: open.length,
     acked: e.analysis.findings.length - open.length,
@@ -2447,4 +2448,6 @@ document.getElementById("autoscan").addEventListener("change", (ev) => setAutoSc
 loadPrefs();
 document.getElementById("autoscan").checked = state.autoScan;
 setAutoScan(state.autoScan);
-load(false);
+// Beim Öffnen und bei jedem Neuladen der Seite (F5, Reload-Knopf des Browsers) frisch
+// scannen – sonst sähe man nach Änderungen an Dateien nur den Stand des letzten Scans.
+load(true);

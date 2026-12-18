@@ -274,6 +274,7 @@ class DashboardApp:
             paths += [s["path"] for s in p["settings"]]
             paths += [m["path"] for m in p["markdown"]]
             paths += [m["source"] for m in p.get("mcp", [])]
+            paths += [m["path"] for m in p.get("misplaced", [])]
         for change in self.fixes.changes():
             for f in change.get("files", []):
                 paths += [f.get("path", ""), f.get("backup", "")]

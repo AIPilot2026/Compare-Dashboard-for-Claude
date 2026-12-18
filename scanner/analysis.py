@@ -451,6 +451,18 @@ def summarize(findings) -> dict:
     return counts
 
 
+def misplaced_findings(project: dict) -> list[dict]:
+    """Befunde für Settings-Dateien, die Claude Code nicht liest (siehe misplaced.py)."""
+    from .misplaced import describe
+    f = FindingFactory(project["path"])
+    for m in project.get("misplaced", []):
+        level, title, message, suggestion = describe(m)
+        f.add("misplaced", level, title, message,
+              [{"layer": "project", "list": "datei", "raw": m["relative"], "path": m["path"]}],
+              key=f"datei:{m['relative']}", suggestion=suggestion)
+    return f.items
+
+
 def analyze(scan: dict) -> dict:
     global_mcp = scan["global"].get("mcp", [])
     global_result = analyze_layers(layer_files(scan), "global", global_mcp)
@@ -466,6 +478,7 @@ def analyze(scan: dict) -> dict:
         # Nur Findings, an denen Projekt oder Lokal beteiligt sind –
         # rein globale Befunde stehen unter "global".
         own = [x for x in r["findings"] if set(x["layers"]) & {"project", "local"}]
+        own += misplaced_findings(project)
         result["projects"][project["path"]] = {
             "rows": r["rows"],
             "findings": own,

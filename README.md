@@ -154,7 +154,7 @@ Ein Klick auf einen Spaltenkopf sortiert (Standard: dringendste zuerst), ein Kli
 
 ### Kopfzeile
 
-- **Neu scannen** – alle Ordner erneut einlesen
+- **Neu scannen** – alle Ordner erneut einlesen. Dasselbe passiert beim Neuladen der Browser-Seite (F5 oder Reload-Knopf), sodass Änderungen an Dateien außerhalb des Dashboards sofort sichtbar sind.
 - **Auto-Scan** – alle 60 Sekunden automatisch neu scannen (pausiert, solange das Fenster verdeckt oder ein Dialog offen ist)
 - **Bericht exportieren** – lädt eine Markdown-Datei mit Status, Befunden, Rechte-Tabellen und Änderungen herunter. Der Bericht enthält Ordnerpfade (und damit meist deinen Benutzernamen) sowie Projektnamen – vor dem Weitergeben prüfen.
 
@@ -202,6 +202,7 @@ Claude Code führt die Regeln aller Ebenen zusammen. Dabei gilt **`deny` vor `as
 | **Syntax** | `"Edit src/**"` statt `"Edit(src/**)"`, Kommentare in der JSON-Datei | Fehler oder Warnung |
 | **Abweichende Einstellung** | `defaultMode` im Projekt `acceptEdits`, Global `default` | Warnung (bei `bypassPermissions`: Fehler) |
 | **MCP-Server** | Server nur im Projekt, oder anders konfiguriert als in Global | Hinweis bzw. Warnung |
+| **Falsche Ablage** | Settings-Datei direkt im Projektordner (`<Projekt>/settings.json`), im Ordner `claude` ohne Punkt, in `.claude/.claude/` oder in `.claude` mit anderem Namen (`settings.js`, `settings_ALT.json` …) – Claude Code liest sie nicht, ihre Hooks und Rechte wirken also nicht | Warnung (enthält sie Hooks/Rechte bzw. fehlt die richtige Datei), sonst Hinweis – etwa bei einer Sicherungskopie |
 | **Risiko** | `Bash`/`PowerShell` ohne Muster, Schreibrechte außerhalb des Projekts, Modus `bypassPermissions` (hohes Risiko); `Edit`/`Write` ohne Muster, `WebFetch` ohne Muster, heikle Befehle wie `rm`, `curl`, `git push`, `enableAllProjectMcpServers` (erhöhtes Risiko) | Warnung bzw. Hinweis |
 
 Risiken werden nur gemeldet, wenn die Regel wirklich wirkt (nicht durch `deny`/`ask` überdeckt). Von Global geerbte Risiken stehen nur bei Global, nicht bei jedem Projekt.
