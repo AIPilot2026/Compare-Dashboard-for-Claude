@@ -10,6 +10,8 @@ import json
 import os
 import shutil
 import sys
+import threading
+import time
 import webbrowser
 from pathlib import Path
 
@@ -175,6 +177,18 @@ def cmd_scan(args) -> int:
     return 0
 
 
+PORT_TRIES = 10
+
+
+def wait_before_close() -> None:
+    """Bei Start per Doppelklick schließt sich das Fenster sofort – Meldung sichtbar halten."""
+    if sys.stdin is not None and sys.stdin.isatty():
+        try:
+            input("Enter drücken zum Schließen …")
+        except (EOFError, KeyboardInterrupt):
+            pass
+
+
 def cmd_serve(args) -> int:
     from server import DashboardApp, ScanState, create_server
 
@@ -198,35 +212,74 @@ def cmd_serve(args) -> int:
     state.rescan()
     app = DashboardApp(state, data_dir, demo=args.demo, config_store=store)
 
-    try:
-        httpd = create_server(app, args.port)
-    except OSError as exc:
-        print(f"Port {args.port} ist belegt ({exc}). Anderen Port wählen: --port 8766")
+    # Ohne --port: ist der Standard-Port belegt (meist läuft das Dashboard schon,
+    # z. B. ein älterer Start in einem anderen Fenster), den nächsten freien nehmen.
+    # Ein Doppelklick-Start bricht so nicht still ab.
+    explicit = args.port is not None
+    first = args.port if explicit else DEFAULT_PORT
+    candidates = [first] if explicit else range(first, first + PORT_TRIES)
+    httpd = None
+    for port in candidates:
+        try:
+            httpd = create_server(app, port)
+            break
+        except OSError:
+            continue
+    if httpd is None:
+        print(f"Port {first} ist belegt." if explicit else
+              f"Die Ports {first}–{first + PORT_TRIES - 1} sind alle belegt.")
+        print("Läuft das Dashboard bereits in einem anderen Fenster? Dort mit Strg+C beenden "
+              "oder einen anderen Port wählen, z. B.: python dashboard.py --port 8790")
+        wait_before_close()
         return 1
+    port = httpd.server_address[1]
+    if port != first:
+        print(f"Hinweis: Port {first} ist belegt – vermutlich läuft dort noch ein älteres Dashboard. "
+              f"Dieses läuft auf Port {port}. Das alte Fenster kann mit Strg+C beendet werden.")
 
     # Der Sitzungsschlüssel steht hinter „#“: dieser Teil wird nie an einen
     # Server gesendet und landet nicht in Protokollen.
-    url = f"http://localhost:{args.port}/#t={app.token}"
+    url = f"http://localhost:{port}/#t={app.token}"
     print(f"Dashboard läuft{' (Demo-Daten)' if args.demo else ''}.")
     print(f"Adresse (nur für dich, gilt bis zum Beenden): {url}")
     print(f"Eigene Daten: {data_dir}")
-    print("Beenden mit Strg+C")
+    print("Beenden mit Strg+C" + ("" if args.keep_running else
+          " – oder einfach den Dashboard-Tab im Browser schließen (andere Tabs dürfen offen bleiben)."))
     if not args.no_browser:
         webbrowser.open(url)
+    stopped_by_tabs = threading.Event()
+    if not args.keep_running:
+        start_tab_watchdog(app, httpd, stopped_by_tabs)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         print("\nDashboard beendet.")
     finally:
         httpd.server_close()
+    if stopped_by_tabs.is_set():
+        print("Dashboard beendet: Kein Browser-Tab mehr offen – der Port ist wieder frei.")
     return 0
+
+
+def start_tab_watchdog(app, httpd, stopped: "threading.Event", interval: float = 2.0) -> None:
+    """Beendet den Server, sobald kein Dashboard-Tab mehr offen ist (siehe TabTracker)."""
+    def watch():
+        while not stopped.is_set():
+            time.sleep(interval)
+            if app.tabs.should_stop(interval):
+                stopped.set()
+                httpd.shutdown()      # serve_forever() kehrt zurück, der Port wird frei
+    threading.Thread(target=watch, daemon=True, name="tab-watchdog").start()
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Dashboard für Claude")
     parser.add_argument("--demo", action="store_true", help="Beispieldaten statt echter Konfiguration")
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--port", type=int, default=None,
+                        help=f"Port (Standard: {DEFAULT_PORT}, bei Belegung der nächste freie)")
     parser.add_argument("--no-browser", action="store_true", help="Browser nicht automatisch öffnen")
+    parser.add_argument("--keep-running", action="store_true",
+                        help="weiterlaufen, auch wenn alle Dashboard-Tabs geschlossen sind")
     sub = parser.add_subparsers(dest="command")
     scan = sub.add_parser("scan", help="Nur scannen und Ergebnis ausgeben")
     scan.add_argument("--out", type=Path, default=DATA_DIR / "scan.json",

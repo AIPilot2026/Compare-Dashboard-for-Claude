@@ -247,7 +247,7 @@ Dashboard für Claude\
    - „Bericht exportieren“ → Markdown-Datei mit Status, Befunden (bestätigt ja/nein), Rechte-Tabellen und Änderungen
    - „Auto-Scan“ → alle 60 Sekunden neu scannen (pausiert, wenn das Fenster verdeckt oder ein Dialog offen ist)
 
-**Tests:** 130 automatische Tests (davon 15 für Hooks, 8 für falsch abgelegte Settings-Dateien) (Scanner, Analyse, Server, Bestätigungen, Korrekturen inkl. Sicherheitsprüfungen, MCP).
+**Tests:** 141 automatische Tests (davon 15 für Hooks, 8 für falsch abgelegte Settings-Dateien, 10 für das Beenden beim Schließen des Tabs) (Scanner, Analyse, Server, Bestätigungen, Korrekturen inkl. Sicherheitsprüfungen, MCP).
 
 ### Mögliche nächste Schritte
 - Widersprüchliche Anweisungen in `.md`-Dateien inhaltlich erkennen (z. B. mit Claude)

@@ -167,6 +167,11 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(status, 403)
         self.assertEqual(self.opened, [])
 
+    def test_second_server_cannot_share_the_port(self):
+        # Sonst landen Anfragen mal beim alten, mal beim neuen Dashboard („Zugang geschützt“)
+        with self.assertRaises(OSError):
+            create_server(self.app, self.port)
+
     def test_rescan(self):
         status, data = self.request("POST", "/api/rescan", {})
         self.assertEqual(status, 200)

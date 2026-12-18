@@ -78,7 +78,10 @@ Im Projektordner ein Terminal öffnen – unter Windows im Explorer: Rechtsklick
 python dashboard.py
 ```
 
-Der Browser öffnet sich automatisch mit dem Dashboard. Das Terminal-Fenster muss geöffnet bleiben; **Strg+C** beendet das Dashboard.
+Der Browser öffnet sich automatisch mit dem Dashboard. Das Terminal-Fenster muss geöffnet bleiben. Beenden geht auf zwei Wegen:
+
+- **Dashboard-Tab schließen** – etwa 10 Sekunden danach beendet sich das Dashboard selbst und gibt den Port frei. Andere Browser-Tabs dürfen offen bleiben; gezählt werden nur Tabs, in denen das Dashboard geöffnet ist. Ist es in mehreren Tabs offen, läuft es bis zum letzten. Neuladen (F5) beendet es nicht. Stürzt der Browser ab, beendet es sich nach etwa 2½ Minuten ohne Lebenszeichen; Ruhezustand des Rechners zählt nicht. Die Tabs melden sich dafür nur beim eigenen Server auf `127.0.0.1` – keine Abrufe nach außen.
+- **Strg+C** im Terminal-Fenster.
 
 **Mit Beispieldaten ausprobieren** – verändert keine echten Dateien:
 
@@ -90,8 +93,9 @@ python dashboard.py --demo
 
 | Befehl | Wirkung |
 |---|---|
-| `python dashboard.py --port 8766` | anderer Port (Standard: 8765), z. B. wenn der Port belegt ist |
+| `python dashboard.py --port 8766` | fester anderer Port (Standard: 8765). Ohne `--port` weicht das Dashboard bei belegtem Port selbst auf den nächsten freien aus (8766, 8767 …) und meldet das – etwa wenn ein älterer Start noch läuft |
 | `python dashboard.py --no-browser` | Browser nicht automatisch öffnen |
+| `python dashboard.py --keep-running` | weiterlaufen, auch wenn kein Dashboard-Tab mehr offen ist (nur Strg+C beendet) |
 | `python dashboard.py scan` | nur scannen und das Ergebnis im Terminal ausgeben, ohne Oberfläche; speichert es zusätzlich als `scan.json` im [Datenordner](#eigene-daten-und-entfernen) (mit `--out <Datei>` an anderer Stelle) |
 
 ### Der Link mit Sitzungsschlüssel

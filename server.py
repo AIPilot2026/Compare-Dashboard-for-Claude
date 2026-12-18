@@ -10,6 +10,7 @@ GET  /api/changes       → Änderungsprotokoll                           (Phase
 POST /api/undo          → Änderung rückgängig machen                   (Phase 6)
 POST /api/hooks/preview → Hook kopieren/verschieben: Vorschau
 POST /api/hooks/apply   → Hook kopieren/verschieben nach Zustimmung schreiben
+POST /api/heartbeat     → Lebenszeichen eines Browser-Tabs (bzw. Abmeldung beim Schließen)
 POST /api/open          → Datei/Ordner aus dem Scan mit dem Standardprogramm öffnen
 POST /api/config        → Ablageorte speichern und neu scannen
 POST /api/check-folder  → Ordner prüfen (Vorschau der Unterordner)
@@ -28,6 +29,7 @@ import json
 import os
 import secrets
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -59,7 +61,8 @@ MAX_BODY = 1_000_000
 #   1 = Phasen 3–7   2 = Entscheidung „Abgelehnt“   3 = Dateien öffnen
 #   4 = Settings-Dateien im Datei-Vergleich   5 = Ablageorte wählbar
 #   6 = Sitzungsschlüssel, Netzwerk-Ordner   7 = Hooks: Übersicht, Kopieren/Verschieben
-API_VERSION = 7
+#   8 = Lebenszeichen der Tabs (Server beendet sich, wenn kein Tab mehr offen ist)
+API_VERSION = 8
 
 # Wird in einem eigenen Python-Prozess ausgeführt: Tk darf nicht im
 # Server-Thread laufen, und so kann ein hängender Dialog den Server nicht blockieren.
@@ -143,6 +146,67 @@ class ScanState:
         return result if result is not None else self.rescan()
 
 
+class TabTracker:
+    """Merkt sich, welche Browser-Tabs das Dashboard gerade offen haben.
+
+    Jeder Tab meldet sich regelmäßig (Lebenszeichen) und beim Schließen ab. Ist kein
+    Tab mehr offen, kann sich der Server beenden und den Port freigeben:
+      - nach einer Abmeldung erst nach ``grace`` Sekunden – ein Neuladen (F5) meldet
+        den Tab kurz ab und gleich wieder an,
+      - ohne Abmeldung (Browser abgestürzt) nach ``timeout`` Sekunden ohne Lebenszeichen.
+    Solange sich nie ein Tab gemeldet hat, wird nie beendet. Schlief der Rechner
+    (große Lücke zwischen zwei Prüfungen), zählt das nicht als Stille.
+    """
+
+    def __init__(self, grace: float = 10.0, timeout: float = 150.0, clock=time.monotonic):
+        self.grace = grace
+        self.timeout = timeout
+        self.clock = clock
+        self._lock = threading.Lock()
+        self._tabs: dict[str, float] = {}
+        self._ever = False
+        self._empty_since = None
+        self._last_check = None
+
+    def seen(self, tab: str) -> None:
+        with self._lock:
+            self._tabs[tab] = self.clock()
+            self._ever = True
+            self._empty_since = None
+
+    def closed(self, tab: str) -> None:
+        with self._lock:
+            self._tabs.pop(tab, None)
+            if not self._tabs:
+                self._empty_since = self.clock()
+
+    def active(self) -> int:
+        with self._lock:
+            return len(self._tabs)
+
+    def should_stop(self, check_interval: float = 2.0) -> bool:
+        """Regelmäßig aufrufen (etwa alle ``check_interval`` Sekunden)."""
+        with self._lock:
+            now = self.clock()
+            # Rechner hat geschlafen: Zeit ist weitergelaufen, ohne dass Tabs sich
+            # melden konnten – das ist kein Zeichen, dass sie geschlossen wurden.
+            if self._last_check is not None and now - self._last_check > max(30.0, 10 * check_interval):
+                self._tabs = {tab: now for tab in self._tabs}
+                if self._empty_since is not None:
+                    self._empty_since = now
+            self._last_check = now
+            if not self._ever:
+                return False
+            for tab, last in list(self._tabs.items()):
+                if now - last > self.timeout:
+                    del self._tabs[tab]
+                    if not self._tabs:
+                        self._empty_since = last + self.timeout
+            if self._tabs:
+                return False
+            return self._empty_since is not None and now - self._empty_since >= self.grace
+
+
 class DashboardApp:
     def __init__(self, state: ScanState, data_dir: Path, demo: bool = False, opener=open_with_system,
                  config_store=None, picker=pick_folder_dialog):
@@ -158,6 +222,7 @@ class DashboardApp:
         self.token = secrets.token_urlsafe(32)
         self.acks = AckStore(Path(data_dir) / "bestaetigungen.json")
         self.fixes = FixManager(data_dir)
+        self.tabs = TabTracker()
 
     def token_ok(self, presented: str | None) -> bool:
         return bool(presented) and hmac.compare_digest(presented.encode("utf-8"), self.token.encode("utf-8"))
@@ -312,6 +377,17 @@ class DashboardApp:
                                  confirm_shared=body.get("confirm_shared") is True)
         return {"change": entry, "scan": self.scan_payload(self.state.rescan())}
 
+    # --- Lebenszeichen der Browser-Tabs ----------------------------------------------
+    def heartbeat(self, body: dict) -> dict:
+        tab = body.get("tab")
+        if not isinstance(tab, str) or not 8 <= len(tab) <= 64:
+            raise FixError("tab fehlt")
+        if body.get("closing") is True:
+            self.tabs.closed(tab)
+        else:
+            self.tabs.seen(tab)
+        return {"ok": True}
+
     # --- Hooks kopieren/verschieben ------------------------------------------------
     def hooks_preview(self, body: dict) -> dict:
         proposal = preview_transfer(self.state.get(), body)
@@ -339,6 +415,7 @@ def make_handler(app: DashboardApp):
         "/api/undo": app.undo,
         "/api/hooks/preview": app.hooks_preview,
         "/api/hooks/apply": app.hooks_apply,
+        "/api/heartbeat": app.heartbeat,
         "/api/open": app.open_path,
         "/api/config": app.set_config,
         "/api/check-folder": app.check_folder,
@@ -476,5 +553,23 @@ def make_handler(app: DashboardApp):
     return Handler
 
 
+class LocalServer(ThreadingHTTPServer):
+    """Webserver, der seinen Port exklusiv belegt.
+
+    Unter Windows erlaubt die übliche Einstellung SO_REUSEADDR, dass ein zweiter
+    Dashboard-Start denselben Port noch einmal belegt. Dann landen Anfragen mal beim
+    einen, mal beim anderen Prozess – mit dem Schlüssel des falschen erscheint
+    „Zugang geschützt“. Deshalb dort SO_EXCLUSIVEADDRUSE und kein SO_REUSEADDR:
+    ein zweiter Start bekommt einen Fehler und weicht auf einen anderen Port aus.
+    """
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        import socket
+        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def create_server(app: DashboardApp, port: int) -> ThreadingHTTPServer:
-    return ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
+    return LocalServer(("127.0.0.1", port), make_handler(app))

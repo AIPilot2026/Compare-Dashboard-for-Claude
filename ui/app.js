@@ -46,7 +46,7 @@ const MD_CATEGORY = {
 };
 const AUTOSCAN_MS = 60_000;
 // Muss zu API_VERSION in server.py passen
-const REQUIRED_API_VERSION = 7;
+const REQUIRED_API_VERSION = 8;
 
 function serverOutdated() {
   return Boolean(state.scan) && (state.scan.api_version || 1) < REQUIRED_API_VERSION;
@@ -204,9 +204,38 @@ if (!takeTokenFromHash()) {
 
 // Wird der Link mit Schlüssel in einem bereits offenen Tab aufgerufen, lädt der
 // Browser nicht neu – dann hier übernehmen und neu laden.
-window.addEventListener("hashchange", () => { if (takeTokenFromHash()) load(true); });
+window.addEventListener("hashchange", () => { if (takeTokenFromHash()) { heartbeat(); load(true); } });
 
 class TokenError extends Error {}
+
+// --- Lebenszeichen: Server beendet sich, wenn kein Dashboard-Tab mehr offen ist ---
+// Jeder Tab meldet sich alle 30 s beim lokalen Server und beim Schließen ab. Nach dem
+// letzten Tab gibt der Server nach kurzer Wartezeit den Port frei (ein Neuladen mit F5
+// ist schneller wieder da). Alles läuft nur über 127.0.0.1 – keine Abrufe nach außen.
+const TAB_ID = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now());
+const HEARTBEAT_MS = 30_000;
+
+function heartbeat() {
+  if (!SESSION.token) return;
+  api("/api/heartbeat", { tab: TAB_ID }).catch(() => { /* Server weg oder alt – egal */ });
+}
+
+window.addEventListener("pagehide", () => {
+  if (!SESSION.token) return;
+  // keepalive: die Anfrage wird auch noch gesendet, während der Tab schließt
+  try {
+    fetch("/api/heartbeat", {
+      method: "POST", keepalive: true,
+      headers: { "X-Dashboard-Token": SESSION.token, "Content-Type": "application/json", "X-Dashboard": "1" },
+      body: JSON.stringify({ tab: TAB_ID, closing: true }),
+    }).catch(() => {});
+  } catch (_) { /* egal */ }
+});
+// Zurück aus dem Hintergrund oder aus dem Browser-Cache („Zurück“-Knopf): wieder melden
+document.addEventListener("visibilitychange", () => { if (!document.hidden) heartbeat(); });
+window.addEventListener("pageshow", (ev) => { if (ev.persisted) heartbeat(); });
+setInterval(heartbeat, HEARTBEAT_MS);
+heartbeat();
 
 async function api(path, body) {
   const headers = { "X-Dashboard-Token": SESSION.token || "" };
@@ -2426,7 +2455,8 @@ async function load(rescan) {
     }
     document.getElementById("main").replaceChildren(
       el("div", { class: "error-box" }, "Scan konnte nicht geladen werden: ", err.message,
-         ". Läuft „python dashboard.py“ noch?"));
+         ". Läuft „python dashboard.py“ noch? Das Dashboard beendet sich von selbst, "
+         + "wenn eine Weile kein Tab mehr offen war – dann einfach neu starten."));
   } finally {
     button.disabled = false;
     button.textContent = "Neu scannen";
