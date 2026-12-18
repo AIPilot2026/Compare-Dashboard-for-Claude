@@ -1,17 +1,38 @@
 # Compare Dashboard for Claude
 
-Ein lokales Dashboard, das die Claude-Code-Konfiguration **aller deiner Projekte** sichtbar und vergleichbar macht: Rechte (`allow` / `ask` / `deny`), weitere Einstellungen, Hooks, Plugins, Skills, Agents, MCP-Server und `.md`-Dateien wie `CLAUDE.md`.
+Ein lokales Dashboard, das die Claude-Code-Konfiguration **aller deiner Projekte** auf einen Blick zeigt und vergleicht: Rechte (`allow` / `ask` / `deny`), Hooks, weitere Einstellungen, Plugins, Skills, Agents, MCP-Server und `.md`-Dateien wie `CLAUDE.md`.
 
-**Ziel:** Konflikte zwischen den globalen Rechten und den Rechten einzelner Projekte schnell erkennen – und bewusst entscheiden, ob ein Unterschied gewollt ist.
+- **Konflikte finden:** Wo weicht ein Projekt von den globalen Rechten ab, was ist wirkungslos, was riskant – und ist das gewollt?
+- **Hooks verstehen:** alle Hooks mit Kurzbeschreibung in einfacher Sprache; per Klick in andere Projekte kopieren oder verschieben.
+- **Fehler in der Ablage erkennen:** Settings-Dateien, die Claude Code gar nicht liest (falscher Ordner oder Name) – und sie mit einem Klick richtig ablegen.
+- **Sicher:** läuft nur auf deinem Rechner, keine Abrufe nach außen, Hooks werden nie ausgeführt. Geändert wird nur nach Vorschau und Zustimmung, mit Sicherung und „Rückgängig“.
+
+Ohne Installation von Zusatzpaketen – nur Python. Für Windows, macOS und Linux.
 
 [![Tests](https://github.com/AIPilot2026/Compare-Dashboard-for-Claude/actions/workflows/tests.yml/badge.svg)](https://github.com/AIPilot2026/Compare-Dashboard-for-Claude/actions/workflows/tests.yml)
 
 > **Inoffizielles Community-Projekt.** Nicht von Anthropic entwickelt, geprüft oder unterstützt. „Claude“ ist eine Marke von Anthropic.
 
+![Übersicht: alle Projekte mit Konflikten, Risiken und offenen Befunden im Vergleich zu Global](docs/screenshots/01-uebersicht.png)
+
+## Screenshots
+
+Alle Bilder zeigen die mitgelieferten Beispieldaten (`python dashboard.py --demo`).
+
+| | |
+|---|---|
+| ![Befunde eines Projekts mit Erklärung und Korrekturvorschlag](docs/screenshots/02-projekt-befunde.png) | ![Rechte-Übersicht: alle Rechte aller Projekte nebeneinander](docs/screenshots/03-rechte-uebersicht.png) |
+| **Befunde eines Projekts** – was abweicht, warum und wie es sich beheben lässt | **Rechte-Übersicht** – alle Rechte aller Projekte nebeneinander |
+| ![Hooks-Übersicht mit Kurzbeschreibung und Hinweis auf nicht gelesene Dateien](docs/screenshots/04-hooks.png) | ![Hook in andere Projekte kopieren oder verschieben](docs/screenshots/05-hook-kopieren.png) |
+| **Hooks** – was jeder Hook tut, wann er läuft, mit Filtern und Hinweis auf nicht gelesene Dateien | **Hook kopieren oder verschieben** – Ziele wählen, Vorschau, dann erst schreiben |
+| ![Falsch abgelegte Settings-Datei richtig ablegen – mit Rückfrage](docs/screenshots/06-richtig-ablegen.png) | |
+| **Richtig ablegen** – falsch abgelegte Settings-Datei nach Rückfrage verschieben | |
+
 ---
 
 ## Inhalt
 
+- [Screenshots](#screenshots)
 - [Was das Dashboard kann](#was-das-dashboard-kann)
 - [Voraussetzungen](#voraussetzungen)
 - [Start](#start)
@@ -349,12 +370,15 @@ scanner/          Einlesen, Analyse, Korrekturen
   fixes.py          Korrekturen mit Vorschau, Sicherung, Rückgängig
   hooks.py          Hooks erfassen und in Klartext beschreiben
   hooktransfer.py   Hooks kopieren/verschieben (Vorschau, Prüfungen)
+  misplaced.py      Settings-Dateien an falscher Stelle / mit falschem Namen
+  relocate.py       „Richtig ablegen“: verschieben, vorhandene umbenennen, Rückgängig
   acks.py           Bestätigungen und Ablehnungen
   userconfig.py     Ablageorte, Server-Vertrauen
   locations.py      lokal / Netzwerk / Cloud, Zeitlimits, Verknüpfungen
 ui/               Oberfläche (HTML, CSS, JavaScript – ohne Fremdbibliotheken)
 beispieldaten/    Demo-Konfiguration für --demo (wird nie verändert)
 tests/            automatische Tests
+docs/screenshots/ Bilder für diese README (aus den Beispieldaten)
 ```
 
 ### Tests

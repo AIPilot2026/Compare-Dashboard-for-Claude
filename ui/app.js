@@ -1408,7 +1408,8 @@ async function openRelocate(f) {
     }
   } }, "Ja, verschieben");
 
-  modal.replaceChildren(
+  // replaceChildren würde null als Text „null“ einfügen → leere Teile herausfiltern
+  modal.replaceChildren(...[
     el("h2", { id: "modal-title" }, "Datei richtig ablegen"),
     el("p", {}, el("strong", {}, "Soll die Datei in den korrekten Ordner verschoben werden?")),
     el("dl", { class: "move-plan" },
@@ -1428,7 +1429,7 @@ async function openRelocate(f) {
     el("div", { class: "modal-actions" },
       el("button", { type: "button", onclick: () => modal.close() }, "Nein"),
       yes),
-  );
+  ].filter(Boolean));
   if (!modal.open) modal.showModal();
 
   function done(change) {
@@ -1447,7 +1448,7 @@ async function openRelocate(f) {
         ev.target.disabled = false;
       }
     } }, "Rückgängig");
-    modal.replaceChildren(
+    modal.replaceChildren(...[
       el("h2", { id: "modal-title" }, "Datei verschoben ✓"),
       el("p", {}, `„${r.relative}“ liegt jetzt in „${r.target_relative}“ und wird von Claude Code gelesen.`),
       el("p", {}, "Zielpfad ansehen: ", pathLink(r.target)),
@@ -1461,7 +1462,7 @@ async function openRelocate(f) {
       el("div", { class: "modal-error" }),
       el("div", { class: "modal-actions" }, undoBtn,
         el("button", { type: "button", class: "primary", onclick: () => modal.close() }, "Fertig")),
-    );
+    ].filter(Boolean));
   }
 }
 
@@ -1864,7 +1865,7 @@ function confirmBulk(group, items, decision) {
     await setDecision(items.map((x) => x.f.fingerprint), decision);
     modal.close();
   };
-  modal.replaceChildren(
+  modal.replaceChildren(...[
     el("h2", { id: "modal-title" }, `In ${items.length} Projekt${items.length === 1 ? "" : "en"} ${verb}?`),
     el("p", {}, el("span", { class: `level ${f.level}` }, LEVEL[f.level]), " ", el("strong", {}, f.title),
        f.rule_key ? [" · ", el("code", {}, f.rule_key)] : null),
@@ -1879,7 +1880,7 @@ function confirmBulk(group, items, decision) {
       el("button", { type: "button", onclick: () => modal.close() }, "Abbrechen"),
       el("button", { type: "button", class: "primary", onclick: run },
          `In ${items.length === 1 ? "diesem Projekt" : `allen ${items.length}`} ${verb}`)),
-  );
+  ].filter(Boolean));
   if (!modal.open) modal.showModal();
 }
 

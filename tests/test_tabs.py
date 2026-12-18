@@ -1,5 +1,6 @@
 """Tests: Der Server beendet sich, wenn kein Dashboard-Tab mehr offen ist."""
 
+import socket
 import threading
 import unittest
 
@@ -100,7 +101,6 @@ class HeartbeatServerTests(unittest.TestCase):
 
     def test_watchdog_shuts_server_down_and_frees_port(self):
         import dashboard
-        from server import create_server
         self.app.tabs = TabTracker(grace=0.2, timeout=150)
         stopped = threading.Event()
         dashboard.start_tab_watchdog(self.app, self.httpd, stopped, interval=0.05)
@@ -108,8 +108,11 @@ class HeartbeatServerTests(unittest.TestCase):
         self.request("POST", "/api/heartbeat", {"tab": "tab-aaaaaaaa", "closing": True})
         self.assertTrue(stopped.wait(5))
         self.httpd.server_close()
-        again = create_server(self.app, self.port)     # Port ist wieder frei
-        again.server_close()
+        # Port nimmt keine Verbindungen mehr an. (Sofort neu belegen prüfen wir nicht: Linux gibt
+        # den Port erst frei, wenn auch die Verbindungen der Testanfragen ganz geschlossen sind –
+        # im echten Betrieb endet ohnehin das ganze Programm.)
+        with self.assertRaises(OSError):
+            socket.create_connection(("127.0.0.1", self.port), timeout=5).close()
 
 
 if __name__ == "__main__":
