@@ -29,4 +29,13 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Tests ausführen
-        run: python -m unittest discover -s tests -t . -v
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m unittest discover -s tests -t . -v 2>&1 | tee test-ausgabe.txt
+      # Fehlgeschlagene Tests zusätzlich als Anmerkungen ausgeben: die zeigt GitHub auch
+      # ohne Anmeldung an (das vollständige Protokoll nur angemeldeten Nutzern).
+      - name: Fehlschläge zusammenfassen
+        if: failure()
+        shell: bash
+        run: python .github/fehlschlaege.py test-ausgabe.txt

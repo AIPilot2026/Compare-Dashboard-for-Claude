@@ -106,6 +106,19 @@ class RelocateServerTests(unittest.TestCase):
         self.assertEqual(status, 409)
         self.assertEqual(target.read_text("utf-8"), "{}")
 
+    def test_move_never_overwrites_existing_file(self):
+        from scanner.relocate import move_no_overwrite
+        root = Path(self.tmp.name)
+        (root / "a.json").write_text("neu", "utf-8")
+        (root / "b.json").write_text("alt", "utf-8")
+        with self.assertRaises(OSError):
+            move_no_overwrite(root / "a.json", root / "b.json")
+        self.assertEqual((root / "b.json").read_text("utf-8"), "alt")
+        self.assertEqual((root / "a.json").read_text("utf-8"), "neu")
+        move_no_overwrite(root / "a.json", root / "c.json")
+        self.assertFalse((root / "a.json").exists())
+        self.assertEqual((root / "c.json").read_text("utf-8"), "neu")
+
     def test_unknown_file_is_refused(self):
         p = self.notizen()
         status, _ = self.request("POST", "/api/relocate/preview",

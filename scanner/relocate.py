@@ -45,6 +45,30 @@ def _free_name(target: Path, now: datetime) -> Path:
     return candidate
 
 
+def move_no_overwrite(src, dst) -> None:
+    """Verschiebt/benennt um, ohne eine vorhandene Datei am Ziel zu überschreiben.
+
+    Unter Windows schlägt os.rename dann ohnehin fehl. Unter macOS/Linux würde es still
+    überschreiben – dort zuerst einen festen Verweis anlegen (scheitert, wenn das Ziel
+    existiert) und danach den alten Namen entfernen. Geht das auf dem Laufwerk nicht
+    (z. B. FAT/exFAT), bleibt die Prüfung direkt vor dem Umbenennen.
+    """
+    src, dst = Path(src), Path(dst)
+    if os.name == "nt":
+        os.rename(src, dst)
+        return
+    try:
+        os.link(src, dst)
+    except FileExistsError:
+        raise
+    except OSError:
+        if dst.exists():
+            raise FileExistsError(f"Ziel vorhanden: {dst}")
+        os.rename(src, dst)
+        return
+    os.unlink(src)
+
+
 def plan_relocate(scan: dict, body: dict, now: datetime | None = None) -> dict:
     project_path = str(body.get("project", ""))
     relative = str(body.get("relative", ""))
@@ -95,16 +119,16 @@ def relocate(plan: dict) -> list[dict]:
         renamed = Path(plan["renamed_to"])
         if renamed.exists():
             raise RelocateError(f"{renamed} ist inzwischen vorhanden – bitte erneut versuchen")
-        os.rename(target, renamed)
+        move_no_overwrite(target, renamed)
         files.append({"path": str(renamed), "moved_from": str(target), "role": "renamed",
                       "sha": plan["existing_sha"], "created": False, "created_dir": False})
     created_dir = not target.parent.exists()
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        os.rename(source, target)       # schlägt fehl, falls dort inzwischen etwas liegt
+        move_no_overwrite(source, target)   # schlägt fehl, falls dort inzwischen etwas liegt
     except OSError as exc:
         if plan["existing"]:            # erste Umbenennung zurücknehmen
-            os.rename(plan["renamed_to"], target)
+            move_no_overwrite(plan["renamed_to"], target)
         if created_dir:
             try:
                 target.parent.rmdir()
@@ -134,7 +158,7 @@ def undo_relocate(files: list[dict]) -> None:
     # erst die verschobene Datei zurück, dann der umbenannten ihren Namen wiedergeben
     for f in sorted(files, key=lambda x: x["role"] != "moved"):
         Path(f["moved_from"]).parent.mkdir(parents=True, exist_ok=True)
-        os.rename(f["path"], f["moved_from"])
+        move_no_overwrite(f["path"], f["moved_from"])
         if f.get("created_dir"):
             try:
                 Path(f["path"]).parent.rmdir()   # nur wenn leer
