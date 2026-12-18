@@ -1094,6 +1094,7 @@ function renderHooksTool() {
         " (nur auf diesem Rechner). Alle zutreffenden Hooks laufen – ein Projekt-Hook ersetzt keinen globalen."),
       el("p", { class: "muted small" }, "Die Kurzbeschreibung wird anhand typischer Befehle erkannt und ist eine Hilfe, "
         + "keine Garantie. Maßgeblich ist der Befehl daneben (Geheimnisse darin sind maskiert).")),
+    unreadHooksNotice(),
     el("div", { class: "hook-stats" },
       el("span", {}, el("strong", {}, String(all.length)), " Hooks"),
       el("span", {}, el("strong", {}, String(projectsWithHooks)), ` von ${entities().length - 1} Projekten mit eigenen Hooks`),
@@ -1125,6 +1126,40 @@ function renderHooksTool() {
     hookTable(rows, { key: "hooks", showEntity: true,
       emptyText: all.length ? "Kein Hook passt zu den Filtern." : "Noch keine Hooks – weder global noch in einem Projekt." }),
   ];
+}
+
+// Settings-Dateien mit Hooks, die Claude Code nicht liest (falscher Ort/Name).
+// Ihre Hooks stehen bewusst nicht in der Liste – sie werden nie ausgeführt.
+function unreadHookFiles() {
+  const out = [];
+  for (const p of state.scan.projects) {
+    const findings = (state.scan.analysis.projects[p.path] || {}).findings || [];
+    for (const m of p.misplaced || []) {
+      if (!m.hooks) continue;
+      const finding = findings.find((f) => f.type === "misplaced" && f.rule_key === `datei:${m.relative}`);
+      if (finding && isAcked(finding)) continue;   // als Sicherungskopie bestätigt
+      out.push({ project: p, file: m });
+    }
+  }
+  return out;
+}
+
+function unreadHooksNotice() {
+  const list = unreadHookFiles();
+  if (!list.length) return null;
+  const n = list.length;
+  return el("div", { class: "notice-box" },
+    el("strong", {}, n === 1 ? "1 Settings-Datei mit Hooks wird nicht gelesen. "
+                             : `${n} Settings-Dateien mit Hooks werden nicht gelesen. `),
+    (n === 1 ? "Sie liegt" : "Sie liegen") + " an einer Stelle oder unter einem Namen, die Claude Code nicht kennt. "
+    + "Diese Hooks werden nie ausgeführt und stehen deshalb nicht in der Liste unten. "
+    + "Ein Klick auf das Projekt zeigt, wohin die Datei gehört.",
+    el("ul", {}, list.map(({ project, file }) => el("li", {},
+      el("button", { type: "button", class: "link-btn", onclick: () => select(project.path),
+                     title: "Projekt öffnen – dort steht, wohin die Datei gehört" }, project.relative),
+      ": ", el("code", {}, file.relative),
+      ` (${file.hooks === 1 ? "1 Hook" : `${file.hooks} Hooks`}) – gehört nach `,
+      el("code", {}, file.expected_relative)))));
 }
 
 // Abschnitt für Projektansichten (Rechte-Vergleich und Hooks & MCP)

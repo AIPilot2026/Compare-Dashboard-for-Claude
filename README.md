@@ -178,7 +178,7 @@ Ein Klick auf einen Spaltenkopf sortiert (Standard: dringendste zuerst), ein Kli
 |---|---|
 | **Alle Befunde** | jeder Befund einmal, mit allen betroffenen Projekten; Bestätigen oder Ablehnen für alle auf einmal (mit Rückfrage) |
 | **Rechte-Übersicht** | alle Rechte und Einstellungen aller Projekte nebeneinander; Ansicht „wie eingetragen“ oder „wirksam“; „Nur Unterschiede“; „Gleiche zusammenfassen“; Projekte einzeln ein- und ausblendbar |
-| **Hooks** | alle Hooks aller Projekte mit Kurzbeschreibung; Filter nach Projekt, Ereignis, Ebene und Risiko, Suche, Seiten (10/25/50/100 pro Seite); Knopf „Kopieren / Verschieben …“ je Hook (siehe [Hooks kopieren und verschieben](#hooks-kopieren-und-verschieben)) |
+| **Hooks** | alle Hooks aller Projekte mit Kurzbeschreibung; Filter nach Projekt, Ereignis, Ebene und Risiko, Suche, Seiten (10/25/50/100 pro Seite); Knopf „Kopieren / Verschieben …“ je Hook. Liegen Hooks in einer Settings-Datei, die Claude Code nicht liest (siehe „Falsche Ablage“ unter [Was erkannt wird](#was-erkannt-wird)), steht oben ein gelber Hinweis mit Link zum Projekt – diese Hooks selbst stehen bewusst nicht in der Liste, weil sie nie ausgeführt werden (siehe [Hooks kopieren und verschieben](#hooks-kopieren-und-verschieben)) |
 | **Hooks, Plugins & Skills** | Hooks, Plugins, Plugin-Quellen, Skills, Agents, Commands, MCP-Server und Umgebungsvariablen (nur Namen) über alle Projekte; Globales ist als „geerbt“ erkennbar, überdeckte globale Skills/Agents/Commands als „eigene Version“ |
 | **Markdown-Vergleich** | zwei `.md`-Dateien zeilenweise vergleichen (A · B · Vergleich) |
 | **Änderungen** | alle Korrekturen und kopierten/verschobenen Hooks mit Sicherungskopie und „Rückgängig“ |
@@ -206,7 +206,7 @@ Claude Code führt die Regeln aller Ebenen zusammen. Dabei gilt **`deny` vor `as
 | **Syntax** | `"Edit src/**"` statt `"Edit(src/**)"`, Kommentare in der JSON-Datei | Fehler oder Warnung |
 | **Abweichende Einstellung** | `defaultMode` im Projekt `acceptEdits`, Global `default` | Warnung (bei `bypassPermissions`: Fehler) |
 | **MCP-Server** | Server nur im Projekt, oder anders konfiguriert als in Global | Hinweis bzw. Warnung |
-| **Falsche Ablage** | Settings-Datei direkt im Projektordner (`<Projekt>/settings.json`), im Ordner `claude` ohne Punkt, in `.claude/.claude/` oder in `.claude` mit anderem Namen (`settings.js`, `settings_ALT.json` …) – Claude Code liest sie nicht, ihre Hooks und Rechte wirken also nicht | Warnung (enthält sie Hooks/Rechte bzw. fehlt die richtige Datei), sonst Hinweis – etwa bei einer Sicherungskopie |
+| **Falsche Ablage** | Settings-Datei direkt im Projektordner (`<Projekt>/settings.json`), im Ordner `claude` ohne Punkt, in `.claude/.claude/` oder in `.claude` mit anderem Namen (`settings.js`, `settings_ALT.json` …) – Claude Code liest sie nicht, ihre Hooks und Rechte wirken also nicht. Enthält sie Hooks, weist zusätzlich die Seite **Hooks** darauf hin | Warnung (enthält sie Hooks/Rechte bzw. fehlt die richtige Datei), sonst Hinweis – etwa bei einer Sicherungskopie |
 | **Risiko** | `Bash`/`PowerShell` ohne Muster, Schreibrechte außerhalb des Projekts, Modus `bypassPermissions` (hohes Risiko); `Edit`/`Write` ohne Muster, `WebFetch` ohne Muster, heikle Befehle wie `rm`, `curl`, `git push`, `enableAllProjectMcpServers` (erhöhtes Risiko) | Warnung bzw. Hinweis |
 
 Risiken werden nur gemeldet, wenn die Regel wirklich wirkt (nicht durch `deny`/`ask` überdeckt). Von Global geerbte Risiken stehen nur bei Global, nicht bei jedem Projekt.
