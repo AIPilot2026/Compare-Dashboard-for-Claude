@@ -19,6 +19,7 @@ Ein lokales Dashboard, das die Claude-Code-Konfiguration **aller deiner Projekte
 - [Bedienung](#bedienung)
 - [Was erkannt wird](#was-erkannt-wird)
 - [Korrekturen](#korrekturen)
+  - [Falsch abgelegte Settings-Datei richtig ablegen](#falsch-abgelegte-settings-datei-richtig-ablegen)
   - [Hooks kopieren und verschieben](#hooks-kopieren-und-verschieben)
 - [Datenschutz und Sicherheit](#datenschutz-und-sicherheit)
 - [Welche Dateien gelesen werden](#welche-dateien-gelesen-werden)
@@ -178,7 +179,7 @@ Ein Klick auf einen Spaltenkopf sortiert (Standard: dringendste zuerst), ein Kli
 |---|---|
 | **Alle Befunde** | jeder Befund einmal, mit allen betroffenen Projekten; Bestätigen oder Ablehnen für alle auf einmal (mit Rückfrage) |
 | **Rechte-Übersicht** | alle Rechte und Einstellungen aller Projekte nebeneinander; Ansicht „wie eingetragen“ oder „wirksam“; „Nur Unterschiede“; „Gleiche zusammenfassen“; Projekte einzeln ein- und ausblendbar |
-| **Hooks** | alle Hooks aller Projekte mit Kurzbeschreibung; Filter nach Projekt, Ereignis, Ebene und Risiko, Suche, Seiten (10/25/50/100 pro Seite); Knopf „Kopieren / Verschieben …“ je Hook. Liegen Hooks in einer Settings-Datei, die Claude Code nicht liest (siehe „Falsche Ablage“ unter [Was erkannt wird](#was-erkannt-wird)), steht oben ein gelber Hinweis mit Link zum Projekt – diese Hooks selbst stehen bewusst nicht in der Liste, weil sie nie ausgeführt werden (siehe [Hooks kopieren und verschieben](#hooks-kopieren-und-verschieben)) |
+| **Hooks** | alle Hooks aller Projekte mit Kurzbeschreibung; Filter nach Projekt, Ereignis, Ebene und Risiko, Suche, Seiten (10/25/50/100 pro Seite); Knopf „Kopieren / Verschieben …“ je Hook (siehe [Hooks kopieren und verschieben](#hooks-kopieren-und-verschieben)). Liegen Hooks in einer Settings-Datei, die Claude Code nicht liest (siehe „Falsche Ablage“ unter [Was erkannt wird](#was-erkannt-wird)), steht oben ein gelber Hinweis mit Link zum Projekt – diese Hooks selbst stehen bewusst nicht in der Liste, weil sie nie ausgeführt werden |
 | **Hooks, Plugins & Skills** | Hooks, Plugins, Plugin-Quellen, Skills, Agents, Commands, MCP-Server und Umgebungsvariablen (nur Namen) über alle Projekte; Globales ist als „geerbt“ erkennbar, überdeckte globale Skills/Agents/Commands als „eigene Version“ |
 | **Markdown-Vergleich** | zwei `.md`-Dateien zeilenweise vergleichen (A · B · Vergleich) |
 | **Änderungen** | alle Korrekturen und kopierten/verschobenen Hooks mit Sicherungskopie und „Rückgängig“ |
@@ -206,7 +207,7 @@ Claude Code führt die Regeln aller Ebenen zusammen. Dabei gilt **`deny` vor `as
 | **Syntax** | `"Edit src/**"` statt `"Edit(src/**)"`, Kommentare in der JSON-Datei | Fehler oder Warnung |
 | **Abweichende Einstellung** | `defaultMode` im Projekt `acceptEdits`, Global `default` | Warnung (bei `bypassPermissions`: Fehler) |
 | **MCP-Server** | Server nur im Projekt, oder anders konfiguriert als in Global | Hinweis bzw. Warnung |
-| **Falsche Ablage** | Settings-Datei direkt im Projektordner (`<Projekt>/settings.json`), im Ordner `claude` ohne Punkt, in `.claude/.claude/` oder in `.claude` mit anderem Namen (`settings.js`, `settings_ALT.json` …) – Claude Code liest sie nicht, ihre Hooks und Rechte wirken also nicht. Enthält sie Hooks, weist zusätzlich die Seite **Hooks** darauf hin | Warnung (enthält sie Hooks/Rechte bzw. fehlt die richtige Datei), sonst Hinweis – etwa bei einer Sicherungskopie |
+| **Falsche Ablage** | Settings-Datei direkt im Projektordner (`<Projekt>/settings.json`), im Ordner `claude` ohne Punkt, in `.claude/.claude/` oder in `.claude` mit anderem Namen (`settings.js`, `settings_ALT.json` …) – Claude Code liest sie nicht, ihre Hooks und Rechte wirken also nicht. Enthält sie Hooks, weist zusätzlich die Seite **Hooks** darauf hin. Statt „Einverstanden/Ablehnen“ gibt es hier **Ist Absicht (z. B. Sicherungskopie)** und **Richtig ablegen …** (siehe [Korrekturen](#korrekturen)) | Warnung (enthält sie Hooks/Rechte bzw. fehlt die richtige Datei), sonst Hinweis – etwa bei einer Sicherungskopie |
 | **Risiko** | `Bash`/`PowerShell` ohne Muster, Schreibrechte außerhalb des Projekts, Modus `bypassPermissions` (hohes Risiko); `Edit`/`Write` ohne Muster, `WebFetch` ohne Muster, heikle Befehle wie `rm`, `curl`, `git push`, `enableAllProjectMcpServers` (erhöhtes Risiko) | Warnung bzw. Hinweis |
 
 Risiken werden nur gemeldet, wenn die Regel wirklich wirkt (nicht durch `deny`/`ask` überdeckt). Von Global geerbte Risiken stehen nur bei Global, nicht bei jedem Projekt.
@@ -232,6 +233,16 @@ Schutzmaßnahmen:
 - Erweiterungen, Risiken und abweichende Einstellungen sind bewusste Entscheidungen und werden nur bestätigt, nicht automatisch korrigiert.
 
 > **Hinweis:** Beim Speichern wird die Datei neu formatiert. Kommentare (`//`) in der Settings-Datei gehen dabei verloren – das ist in der Vorschau sichtbar.
+
+### Falsch abgelegte Settings-Datei richtig ablegen
+
+Bei einem Befund „Falsche Ablage“ verschiebt **Richtig ablegen …** die Datei an die Stelle, die Claude Code liest (z. B. `settings.json` aus dem Projektordner nach `.claude/settings.json`):
+
+1. Rückfrage „Soll die Datei in den korrekten Ordner verschoben werden?“ mit **Ja** oder **Nein** – davor steht, von wo nach wo.
+2. Gibt es am Ziel **schon eine Datei** mit diesem Namen, wird sie vorher umbenannt (z. B. in `settings.vorher-2026-12-18-1617.json`). Das steht schon in der Rückfrage. Die umbenannte Datei wird danach nicht mehr gelesen – ihre Einträge wirken erst wieder, wenn du sie selbst übernimmst. Das Dashboard meldet sie anschließend als „Settings-Datei wird nicht gelesen“.
+3. Danach zeigt das Dashboard, was passiert ist, mit Links zum Zielpfad und zur umbenannten Datei, damit du sie dir direkt ansehen kannst.
+
+Es wird nur verschoben und umbenannt, nie Inhalt geändert oder gelöscht. **Rückgängig** legt beide Dateien wieder an ihren alten Platz bzw. unter ihren alten Namen – direkt im Fenster oder später unter „Änderungen“, solange die Dateien seitdem nicht verändert wurden.
 
 ### Hooks kopieren und verschieben
 

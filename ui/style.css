@@ -517,3 +517,8 @@ details.section > summary { cursor: pointer; margin-bottom: 8px; }
 .notice-box strong { color: var(--warn); }
 .notice-box ul { margin: 6px 0 0; padding-left: 20px; }
 .notice-box .link-btn { padding: 0; }
+
+/* Rückfrage „Richtig ablegen“ */
+.move-plan { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 10px 0; }
+.move-plan dt { color: var(--muted, #888); }
+.move-plan dd { margin: 0; }

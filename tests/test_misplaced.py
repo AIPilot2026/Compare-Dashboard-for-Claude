@@ -43,7 +43,7 @@ class MisplacedTests(unittest.TestCase):
         self.assertEqual(level, "warning")
         self.assertIn("nicht gelesen", message)
         self.assertIn("1 Hook", message)
-        self.assertIn("verschieben", suggestion)
+        self.assertIn("Richtig ablegen", suggestion)
 
     def test_foreign_settings_json_in_root_is_ignored(self):
         # z. B. Einstellungen eines ganz anderen Programms

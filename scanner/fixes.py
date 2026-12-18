@@ -288,6 +288,40 @@ class FixManager:
             self._save_changes(self.changes() + [entry])
             return entry
 
+    def apply_relocate(self, scan: dict, body: dict) -> dict:
+        """Verschiebt eine falsch abgelegte Settings-Datei – genau wie in der Vorschau gezeigt."""
+        from .relocate import RelocateError, describe_relocate, plan_relocate, relocate
+        with self._lock:
+            try:
+                plan = plan_relocate(scan, body)
+            except RelocateError as exc:
+                raise FixError(str(exc)) from exc
+            seen = body.get("confirmed") or {}
+            if (seen.get("source_sha") != plan["source_sha"]
+                    or bool(seen.get("existing")) != plan["existing"]
+                    or seen.get("existing_sha") != plan["existing_sha"]):
+                raise FixError("Die Dateien haben sich seit der Rückfrage geändert – bitte erneut versuchen")
+            try:
+                files = relocate(plan)
+            except (RelocateError, OSError) as exc:
+                raise FixError(str(exc)) from exc
+            label, message = describe_relocate(plan)
+            entry = {
+                "id": uuid.uuid4().hex[:12],
+                "time": datetime.now(timezone.utc).isoformat(),
+                "kind": "relocate",
+                "fingerprint": None,
+                "label": label,
+                "title": label,
+                "message": message,
+                "files": files,
+                "relocate": {k: plan[k] for k in ("target", "existing", "renamed_to", "renamed_name",
+                                                  "target_relative", "relative", "project_name")},
+                "undone": None,
+            }
+            self._save_changes(self.changes() + [entry])
+            return entry
+
     # --- Rückgängig ----------------------------------------------------------------
     def undo(self, change_id: str) -> dict:
         with self._lock:
@@ -297,6 +331,15 @@ class FixManager:
                 raise FixError("Änderung nicht gefunden")
             if entry.get("undone"):
                 raise FixError("Diese Änderung wurde bereits rückgängig gemacht")
+            if entry.get("kind") == "relocate":
+                from .relocate import RelocateError, undo_relocate
+                try:
+                    undo_relocate(entry["files"])
+                except (RelocateError, OSError) as exc:
+                    raise FixError(str(exc)) from exc
+                entry["undone"] = datetime.now(timezone.utc).isoformat()
+                self._save_changes(changes)
+                return entry
             for f in entry["files"]:
                 path = Path(f["path"])
                 if not f.get("created"):

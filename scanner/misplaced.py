@@ -145,16 +145,18 @@ def describe(m: dict) -> tuple[str, str, str, str]:
         if m["expected_exists"]:
             level = "info"
             title = "Settings-Datei wird nicht gelesen"
-            suggestion = ("Ist es eine Sicherungskopie, ist alles in Ordnung – dann einfach bestätigen. "
-                          f"Sonst den Inhalt in „{m['expected_relative']}“ übernehmen.")
+            suggestion = ("Ist es eine Sicherungskopie, ist alles in Ordnung – dann „Ist Absicht“ anhaken. "
+                          f"Sonst „Richtig ablegen …“: Die Datei wird zu „{m['expected_relative']}“, die "
+                          "vorhandene wird dabei umbenannt – oder die Einträge von Hand übernehmen.")
         else:
             level = "warning"
             title = "Settings-Datei falsch benannt"
-            suggestion = f"In „{m['expected_relative']}“ umbenennen."
+            suggestion = f"„Richtig ablegen …“ benennt sie in „{m['expected_relative']}“ um."
     else:
         level = "warning" if (m["hooks"] or m["has_permissions"]) else "info"
         title = "Settings-Datei an falscher Stelle"
-        suggestion = (f"Die Inhalte in die vorhandene „{m['expected_relative']}“ übernehmen (nicht einfach "
-                      "ersetzen, sonst gehen deren Einträge verloren)." if m["expected_exists"]
-                      else f"Die Datei nach „{m['expected_relative']}“ verschieben.")
+        suggestion = (f"„Richtig ablegen …“ verschiebt sie nach „{m['expected_relative']}“; die dort vorhandene "
+                      "Datei wird dabei umbenannt und wirkt danach nicht mehr. Alternativ die Einträge von Hand "
+                      "übernehmen." if m["expected_exists"]
+                      else f"„Richtig ablegen …“ verschiebt die Datei nach „{m['expected_relative']}“.")
     return level, title, message, suggestion

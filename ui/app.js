@@ -46,7 +46,7 @@ const MD_CATEGORY = {
 };
 const AUTOSCAN_MS = 60_000;
 // Muss zu API_VERSION in server.py passen
-const REQUIRED_API_VERSION = 8;
+const REQUIRED_API_VERSION = 9;
 
 function serverOutdated() {
   return Boolean(state.scan) && (state.scan.api_version || 1) < REQUIRED_API_VERSION;
@@ -603,11 +603,15 @@ function renderFinding(f) {
   const decidedAt = entry ? formatTime(entry.decided_at || entry.acknowledged_at) : "";
   const stateClass = acked ? " acked" : rejected ? " rejected" : "";
 
+  // Falsch abgelegte Datei: kein „Einverstanden/Ablehnen“, sondern „Ist Absicht“ oder „Richtig ablegen“
+  const misplaced = f.type === "misplaced";
   // „Einverstanden“ oben rechts – „Ablehnen“ bewusst weit entfernt am Fuß der Kachel
-  const checkbox = el("label", { class: "ack", title: "Mit diesem Unterschied einverstanden" },
+  const checkbox = el("label", { class: "ack", title: misplaced
+      ? "Die Datei soll so bleiben (z. B. eine Sicherungskopie) – an der Datei ändert sich nichts"
+      : "Mit diesem Unterschied einverstanden" },
     el("input", { type: "checkbox", checked: acked,
                   onchange: (ev) => setDecision([f.fingerprint], ev.target.checked ? "accepted" : null) }),
-    " Einverstanden");
+    misplaced ? " Ist Absicht (z. B. Sicherungskopie)" : " Einverstanden");
 
   const headParts = [
     decided ? el("span", { class: "chevron", "aria-hidden": "true" }, collapsed ? "▸" : "▾") : null,
@@ -641,11 +645,15 @@ function renderFinding(f) {
     el("div", { class: "finding-actions" },
       f.fix ? el("button", { type: "button", class: "primary",
                              onclick: () => openFixPreview(f) }, "Korrektur ansehen …") : null,
+      misplaced && !acked ? el("button", { type: "button", class: "primary",
+                                           title: "Datei in den Ordner verschieben, aus dem Claude Code liest",
+                                           onclick: () => openRelocate(f) }, "Richtig ablegen …") : null,
       decided ? el("span", { class: "muted small" },
-                   `${acked ? "Bestätigt" : "Abgelehnt"} am ${decidedAt}`) : null,
+                   `${acked ? (misplaced ? "Als Absicht markiert" : "Bestätigt")
+                            : "Abgelehnt"} am ${decidedAt}`) : null,
       bulkButton(f, decided),
     ),
-    el("div", { class: "finding-foot" },
+    misplaced && !rejected ? null : el("div", { class: "finding-foot" },
       rejected
         ? el("button", { type: "button", class: "small-btn",
                          onclick: () => setDecision([f.fingerprint], null) }, "Ablehnung zurücknehmen")
@@ -1362,6 +1370,99 @@ function openHookTransfer(r) {
 
   form();
   if (!modal.open) modal.showModal();
+}
+
+// ==========================================================================
+// Falsch abgelegte Settings-Datei richtig ablegen (verschieben)
+// ==========================================================================
+async function openRelocate(f) {
+  if (serverOutdated()) {
+    toast("Der Dashboard-Server ist veraltet – bitte neu starten (siehe Hinweis oben).", true);
+    return;
+  }
+  const ref = f.involved[0];
+  const project = state.scan.projects.find((p) => (p.misplaced || []).some((m) => m.path === ref.path));
+  if (!project) { toast("Datei nicht mehr im Scan – bitte neu scannen.", true); return; }
+  const body = { project: project.path, relative: ref.raw };
+  const modal = document.getElementById("modal");
+  let plan;
+  try {
+    plan = await api("/api/relocate/preview", body);
+  } catch (err) {
+    toast(err.message, true);
+    return;
+  }
+
+  const yes = el("button", { type: "button", class: "primary", onclick: async (ev) => {
+    ev.target.disabled = true;
+    try {
+      const data = await api("/api/relocate/apply", { ...body, confirmed: {
+        source_sha: plan.source_sha, existing: plan.existing, existing_sha: plan.existing_sha } });
+      state.scan = data.scan;
+      await loadChanges();
+      render();
+      done(data.change);
+    } catch (err) {
+      modal.querySelector(".modal-error").replaceChildren(el("div", { class: "error-box" }, err.message));
+      ev.target.disabled = false;
+    }
+  } }, "Ja, verschieben");
+
+  modal.replaceChildren(
+    el("h2", { id: "modal-title" }, "Datei richtig ablegen"),
+    el("p", {}, el("strong", {}, "Soll die Datei in den korrekten Ordner verschoben werden?")),
+    el("dl", { class: "move-plan" },
+      el("dt", {}, "Datei"), el("dd", {}, el("code", {}, plan.relative)),
+      el("dt", {}, "wird verschoben nach"), el("dd", {}, el("code", {}, plan.target_relative)),
+      el("dt", {}, "im Projekt"), el("dd", {}, plan.project_name)),
+    plan.existing ? el("div", { class: "notice-box" },
+      el("strong", {}, `Dort gibt es schon eine Datei „${plan.target_relative}“. `),
+      `Sie wird in „${plan.renamed_name}“ umbenannt, damit die Datei verschoben werden kann. `
+      + "Danach wird die umbenannte Datei nicht mehr gelesen – ihre Einträge wirken nicht mehr, "
+      + "bis du sie selbst übernimmst.") : null,
+    plan.hooks ? el("p", { class: "muted small" }, `Danach führt Claude Code ${plan.hooks === 1
+      ? "den Hook" : `die ${plan.hooks} Hooks`} aus dieser Datei in diesem Projekt aus (in neuen Sitzungen).`) : null,
+    el("p", { class: "muted small" }, "Es wird nur verschoben und umbenannt, kein Inhalt verändert. "
+      + "Rückgängig ist danach jederzeit unter „Änderungen“ möglich."),
+    el("div", { class: "modal-error" }),
+    el("div", { class: "modal-actions" },
+      el("button", { type: "button", onclick: () => modal.close() }, "Nein"),
+      yes),
+  );
+  if (!modal.open) modal.showModal();
+
+  function done(change) {
+    const r = change.relocate;
+    const undoBtn = el("button", { type: "button", onclick: async (ev) => {
+      ev.target.disabled = true;
+      try {
+        const data = await api("/api/undo", { id: change.id });
+        state.scan = data.scan;
+        await loadChanges();
+        render();
+        modal.close();
+        toast("Rückgängig gemacht – die Dateien liegen wieder wie vorher.");
+      } catch (err) {
+        modal.querySelector(".modal-error").replaceChildren(el("div", { class: "error-box" }, err.message));
+        ev.target.disabled = false;
+      }
+    } }, "Rückgängig");
+    modal.replaceChildren(
+      el("h2", { id: "modal-title" }, "Datei verschoben ✓"),
+      el("p", {}, `„${r.relative}“ liegt jetzt in „${r.target_relative}“ und wird von Claude Code gelesen.`),
+      el("p", {}, "Zielpfad ansehen: ", pathLink(r.target)),
+      r.existing ? el("div", { class: "notice-box" },
+        el("strong", {}, `Es gab dort schon eine Datei „${r.target_relative}“. `),
+        `Sie wurde in „${r.renamed_name}“ umbenannt und wird nicht mehr gelesen. `
+        + "Prüfe, ob du Einträge daraus übernehmen möchtest.",
+        el("ul", {},
+          el("li", {}, "Neue Datei: ", pathLink(r.target)),
+          el("li", {}, "Umbenannte Datei: ", pathLink(r.renamed_to)))) : null,
+      el("div", { class: "modal-error" }),
+      el("div", { class: "modal-actions" }, undoBtn,
+        el("button", { type: "button", class: "primary", onclick: () => modal.close() }, "Fertig")),
+    );
+  }
 }
 
 // ==========================================================================
@@ -2344,7 +2445,9 @@ function renderChanges() {
     modal.replaceChildren(
       el("h2", { id: "modal-title" }, "Änderung rückgängig machen?"),
       el("p", {}, el("strong", {}, c.label)),
-      el("p", { class: "muted" }, "Die Sicherungskopie wird zurückgespielt in (neu angelegte Dateien werden gelöscht):"),
+      el("p", { class: "muted" }, c.kind === "relocate"
+        ? "Die Dateien werden an ihren alten Ort bzw. unter ihren alten Namen zurückgelegt:"
+        : "Die Sicherungskopie wird zurückgespielt in (neu angelegte Dateien werden gelöscht):"),
       el("ul", { class: "involved" }, c.files.map((x) => el("li", {}, el("span", { class: "path" }, x.path)))),
       el("div", { class: "modal-error" }),
       el("div", { class: "modal-actions" },
@@ -2364,8 +2467,11 @@ function renderChanges() {
                  : el("button", { type: "button", onclick: () => undo(c) }, "Rückgängig")),
       el("div", { class: "muted" }, c.message),
       el("ul", { class: "involved" }, c.files.map((x) => el("li", {},
-        pathLink(x.path), x.created ? " — neu angelegt (Rückgängig löscht sie wieder)"
-                                    : [" — Sicherung: ", pathLink(x.backup)]))),
+        pathLink(x.path, { exists: c.undone ? false : undefined }),
+        x.moved_from ? [x.role === "renamed" ? " — umbenannt, vorher: " : " — verschoben, vorher: ",
+                        el("span", { class: "path" }, x.moved_from)]
+        : x.created ? " — neu angelegt (Rückgängig löscht sie wieder)"
+                    : [" — Sicherung: ", pathLink(x.backup)]))),
     ))) : empty("Noch keine Änderungen."),
   ];
 }

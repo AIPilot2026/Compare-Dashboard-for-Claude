@@ -10,6 +10,8 @@ GET  /api/changes       → Änderungsprotokoll                           (Phase
 POST /api/undo          → Änderung rückgängig machen                   (Phase 6)
 POST /api/hooks/preview → Hook kopieren/verschieben: Vorschau
 POST /api/hooks/apply   → Hook kopieren/verschieben nach Zustimmung schreiben
+POST /api/relocate/preview → Rückfrage: falsch abgelegte Settings-Datei verschieben (von → nach)
+POST /api/relocate/apply   → nach Zustimmung verschieben (vorhandene Zieldatei wird umbenannt)
 POST /api/heartbeat     → Lebenszeichen eines Browser-Tabs (bzw. Abmeldung beim Schließen)
 POST /api/open          → Datei/Ordner aus dem Scan mit dem Standardprogramm öffnen
 POST /api/config        → Ablageorte speichern und neu scannen
@@ -62,7 +64,8 @@ MAX_BODY = 1_000_000
 #   4 = Settings-Dateien im Datei-Vergleich   5 = Ablageorte wählbar
 #   6 = Sitzungsschlüssel, Netzwerk-Ordner   7 = Hooks: Übersicht, Kopieren/Verschieben
 #   8 = Lebenszeichen der Tabs (Server beendet sich, wenn kein Tab mehr offen ist)
-API_VERSION = 8
+#   9 = Falsch abgelegte Settings-Datei richtig ablegen
+API_VERSION = 9
 
 # Wird in einem eigenen Python-Prozess ausgeführt: Tk darf nicht im
 # Server-Thread laufen, und so kann ein hängender Dialog den Server nicht blockieren.
@@ -400,6 +403,18 @@ class DashboardApp:
                                                confirm_shared=body.get("confirm_shared") is True)
         return {"change": entry, "scan": self.scan_payload(self.state.rescan())}
 
+    # --- Falsch abgelegte Settings-Datei verschieben ------------------------------
+    def relocate_preview(self, body: dict) -> dict:
+        from scanner.relocate import RelocateError, plan_relocate
+        try:
+            return plan_relocate(self.state.get(), body)
+        except RelocateError as exc:
+            raise FixError(str(exc)) from exc
+
+    def relocate_apply(self, body: dict) -> dict:
+        entry = self.fixes.apply_relocate(self.state.get(), body)
+        return {"change": entry, "scan": self.scan_payload(self.state.rescan())}
+
     def undo(self, body: dict) -> dict:
         entry = self.fixes.undo(str(body.get("id", "")))
         return {"change": entry, "scan": self.scan_payload(self.state.rescan())}
@@ -416,6 +431,8 @@ def make_handler(app: DashboardApp):
         "/api/hooks/preview": app.hooks_preview,
         "/api/hooks/apply": app.hooks_apply,
         "/api/heartbeat": app.heartbeat,
+        "/api/relocate/preview": app.relocate_preview,
+        "/api/relocate/apply": app.relocate_apply,
         "/api/open": app.open_path,
         "/api/config": app.set_config,
         "/api/check-folder": app.check_folder,
