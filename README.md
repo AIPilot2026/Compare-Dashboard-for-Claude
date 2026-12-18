@@ -248,6 +248,7 @@ Es gelten dieselben Schutzmaßnahmen wie bei den Korrekturen (Sicherungskopie, A
 
 - **Nur lokal.** Der Server lauscht ausschließlich auf `127.0.0.1` und ist aus dem Netzwerk nicht erreichbar. Es gibt keine Option, ihn freizugeben.
 - **Kein Internet.** Das Dashboard baut keine Verbindungen ins Internet auf.
+- **Hooks werden nie ausgeführt.** Das Dashboard liest Hook-Befehle nur, beschreibt sie und kann sie in andere Settings-Dateien kopieren oder verschieben. Ausgeführt werden Hooks ausschließlich von Claude Code selbst – auch ein Hook, der eine Webadresse aufruft, löst im Dashboard keinen Abruf aus.
 - **Sitzungsschlüssel.** Ohne den Schlüssel aus dem Terminal liefert das Dashboard keine Daten – auch nicht an andere Programme, andere Windows-Benutzer oder KI-Agenten auf demselben Rechner. Fremde Webseiten können das Dashboard nicht ansprechen.
 - **Geheimes bleibt verborgen** – in der Anzeige, im Vergleich und im Bericht:
   - Werte aus `env` und `headers` sowie Felder wie `*token*`, `*key*`, `*secret*`, `*password*`
@@ -258,7 +259,7 @@ Es gelten dieselben Schutzmaßnahmen wie bei den Korrekturen (Sicherungskopie, A
 - **Eigene Daten außerhalb des Projektordners**, damit Git und KI-Agenten, die am Dashboard arbeiten, sie nicht sehen.
 - **Inhalte aus Dateien werden nie als HTML ausgeführt**; Markdown wird sicher dargestellt.
 
-**Schreibzugriffe** auf deine Settings-Dateien gibt es nur nach Vorschau und ausdrücklicher Zustimmung (siehe [Korrekturen](#korrekturen)).
+**Schreibzugriffe** auf deine Settings-Dateien gibt es nur nach Vorschau und ausdrücklicher Zustimmung (siehe [Korrekturen](#korrekturen) und [Hooks kopieren und verschieben](#hooks-kopieren-und-verschieben)).
 
 ---
 
@@ -310,7 +311,8 @@ Weitere Spuren hinterlässt das Dashboard nicht.
 - Der Musterabgleich ist eine Annäherung an Claude Code; bei ungewöhnlichen Mustern kann er danebenliegen.
 - Widersprüchliche **Anweisungen** in `.md`-Dateien werden nicht inhaltlich erkannt – der Markdown-Vergleich legt sie aber nebeneinander.
 - Was ein installiertes Plugin selbst mitbringt (eigene Skills, Agents, Hooks), wird nicht erfasst.
-- Korrekturen formatieren die Settings-Datei neu; Kommentare gehen dabei verloren.
+- Korrekturen sowie kopierte/verschobene Hooks formatieren die Settings-Datei neu; Kommentare gehen dabei verloren.
+- Die Kurzbeschreibung eines Hooks wird anhand typischer Befehle erkannt; bei eigenen Skripten nennt sie nur den Skriptnamen. Maßgeblich ist immer der angezeigte Befehl.
 - Auf manchen Rechnern bleiben lokale Übertragungen über 64 KB gelegentlich hängen (Netzwerk-Stack des Rechners, z. B. Sicherheitssoftware). Das Dashboard komprimiert seine Antworten deshalb; bei sehr vielen Projekten kann es trotzdem vereinzelt zu Verzögerungen kommen.
 
 ---
