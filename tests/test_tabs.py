@@ -107,6 +107,9 @@ class HeartbeatServerTests(unittest.TestCase):
         self.request("POST", "/api/heartbeat", {"tab": "tab-aaaaaaaa"})
         self.request("POST", "/api/heartbeat", {"tab": "tab-aaaaaaaa", "closing": True})
         self.assertTrue(stopped.wait(5))
+        # wie im echten Betrieb: erst schließen, wenn der Server ganz heruntergefahren ist
+        # (shutdown() wartet darauf; ein zweiter Aufruf ist unschädlich)
+        self.httpd.shutdown()
         self.httpd.server_close()
         # Port nimmt keine Verbindungen mehr an. (Sofort neu belegen prüfen wir nicht: Linux gibt
         # den Port erst frei, wenn auch die Verbindungen der Testanfragen ganz geschlossen sind –
